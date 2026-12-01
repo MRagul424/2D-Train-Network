@@ -75,6 +75,50 @@ body {
     font-size: 22px;
 }
 
+#timerCard.warning {
+    border-color: #d69a28;
+    background: #3a2d18;
+}
+
+#timerCard.critical {
+    border-color: #e04c4c;
+    background: #3b2025;
+}
+
+#timerCard.warning strong {
+    color: #ffd16a;
+}
+
+#timerCard.critical strong {
+    color: #ff7777;
+}
+
+.timer-warning {
+    padding: 13px 16px;
+    margin-bottom: 14px;
+    background: #573c18;
+    border: 1px solid #d69a28;
+    border-radius: 8px;
+    color: #ffdc8b;
+    text-align: center;
+    animation: warningPulse 1s infinite alternate;
+}
+
+.timer-warning.critical {
+    background: #4a2025;
+    border-color: #e04c4c;
+    color: #ff9999;
+}
+
+.hidden {
+    display: none !important;
+}
+
+@keyframes warningPulse {
+    from { opacity: 0.75; }
+    to { opacity: 1; }
+}
+
 .progress-panel {
     display: flex;
     align-items: center;
@@ -319,10 +363,6 @@ button:disabled {
     align-items: center;
     padding: 15px;
     background: rgba(5, 12, 22, 0.88);
-}
-
-.hidden {
-    display: none;
 }
 
 .result-card {
