@@ -1,45 +1,46 @@
 
 * {
+    box-sizing: border-box;
     margin: 0;
     padding: 0;
-    box-sizing: border-box;
 }
 
 body {
     font-family: Arial, Helvetica, sans-serif;
-    background: #101827;
-    color: #f5f7fa;
-    padding: 18px;
+    background: #101a29;
+    color: #edf3fa;
+    padding: 20px;
 }
 
-.game-header {
+.main-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    flex-wrap: wrap;
     gap: 15px;
+    flex-wrap: wrap;
     margin-bottom: 20px;
 }
 
-.game-header h1 {
-    color: #62c6ff;
+.main-header h1 {
+    color: #65c7ff;
+    font-size: 27px;
     margin-bottom: 6px;
 }
 
-.game-header p {
-    color: #aebbd0;
-}
-
-.phase-badge {
-    background: #174a70;
-    color: #ffffff;
-    padding: 10px 15px;
-    border-radius: 8px;
-    font-weight: bold;
+.main-header p {
+    color: #aabbd0;
     font-size: 13px;
 }
 
-/* MAIN HUD */
+.phase-badge,
+.beginner-tag {
+    background: #174f3b;
+    color: #8af0b7;
+    padding: 9px 13px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: bold;
+}
 
 .hud-dashboard {
     display: grid;
@@ -50,342 +51,76 @@ body {
 
 .hud-card {
     background: #1b293b;
-    border: 1px solid #344b63;
+    border: 1px solid #344a62;
     border-radius: 10px;
     padding: 15px;
-    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 9px;
 }
 
-.hud-label {
-    color: #9eafc4;
-    font-size: 11px;
-    font-weight: bold;
-    letter-spacing: 0.8px;
+.hud-card span {
+    color: #aebed1;
+    font-size: 12px;
 }
 
 .hud-card strong {
-    font-size: 27px;
     color: #ffffff;
-    font-variant-numeric: tabular-nums;
+    font-size: 23px;
 }
-
-.score-card {
-    border-color: #a17b2e;
-}
-
-.score-card strong {
-    color: #f5c75e;
-}
-
-.timer-card {
-    border-color: #287b9d;
-}
-
-.timer-card strong {
-    color: #62c6ff;
-}
-
-.warning-card strong {
-    color: #ffc857;
-}
-
-.danger-card strong {
-    color: #ff7777;
-}
-
-/* STATUS DASHBOARD */
 
 .status-dashboard {
     display: grid;
-    grid-template-columns: 150px 170px minmax(0, 1fr);
+    grid-template-columns: 120px 180px minmax(0, 1fr);
     gap: 12px;
-    margin-bottom: 14px;
+    background: #1b293b;
+    border: 1px solid #344a62;
+    border-radius: 10px;
+    padding: 15px;
+    margin-bottom: 16px;
 }
 
-.status-item {
-    background: #1b293b;
-    border: 1px solid #344b63;
-    border-radius: 9px;
-    padding: 12px 15px;
+.status-dashboard > div {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 7px;
     min-width: 0;
 }
 
-.status-item strong {
-    font-size: 15px;
+.status-dashboard span {
+    color: #91a6bd;
+    font-size: 10px;
+    font-weight: bold;
+}
+
+.status-dashboard strong {
+    font-size: 14px;
     overflow-wrap: anywhere;
 }
 
 .status-running {
-    color: #55e28b;
+    color: #65e59b;
 }
 
 .status-paused {
-    color: #f5c75e;
+    color: #ffd166;
 }
 
 .status-warning {
-    color: #ffc857;
+    color: #ffb45f;
 }
 
 .status-danger {
-    color: #ff6666;
+    color: #ff7777;
 }
 
 .status-finished {
-    color: #62c6ff;
+    color: #65e59b;
 }
 
-.event-item strong {
-    color: #d5deeb;
-    font-size: 13px;
-    line-height: 1.4;
+.event-status strong {
+    color: #d5e6f7;
 }
-
-/* SIGNAL DASHBOARD */
-
-.signal-dashboard {
-    background: #1b293b;
-    border: 1px solid #344b63;
-    border-radius: 10px;
-    padding: 15px;
-    margin-bottom: 18px;
-}
-
-.signal-dashboard h2 {
-    color: #62c6ff;
-    font-size: 17px;
-    margin-bottom: 12px;
-}
-
-.signal-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-}
-
-.signal-card {
-    background: #142235;
-    border: 1px solid #3a4b60;
-    border-radius: 8px;
-    padding: 12px;
-}
-
-.signal-card h3 {
-    color: #f5c75e;
-    font-size: 14px;
-    margin-bottom: 8px;
-}
-
-.signal-card p {
-    font-size: 13px;
-    color: #cbd5e1;
-    margin: 6px 0;
-}
-
-.signal-card strong {
-    color: #55e28b;
-}
-
-/* GAME LAYOUT */
-
-.game-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 300px;
-    gap: 18px;
-    align-items: start;
-}
-
-.game-section {
-    min-width: 0;
-}
-
-.map-heading {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 10px;
-}
-
-.map-heading h2 {
-    color: #62c6ff;
-    font-size: 18px;
-}
-
-.map-heading span {
-    color: #9eafc4;
-    font-size: 12px;
-}
-
-canvas {
-    display: block;
-    width: 100%;
-    height: auto;
-    background: #527c43;
-    border: 3px solid #344b63;
-    border-radius: 10px;
-    cursor: pointer;
-}
-
-.game-buttons {
-    display: flex;
-    gap: 10px;
-    margin-top: 12px;
-}
-
-button {
-    border: none;
-    background: #1769aa;
-    color: #ffffff;
-    padding: 9px 12px;
-    border-radius: 6px;
-    cursor: pointer;
-    font-weight: bold;
-    margin: 3px 2px;
-}
-
-button:hover {
-    background: #258bd5;
-}
-
-button:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-}
-
-.restart-button {
-    background: #a53b3b;
-}
-
-.restart-button:hover {
-    background: #d34b4b;
-}
-
-/* SIDE PANEL */
-
-.control-panel {
-    background: #1b293b;
-    border: 1px solid #344b63;
-    border-radius: 10px;
-    padding: 15px;
-}
-
-.control-panel h2 {
-    color: #62c6ff;
-    margin-bottom: 12px;
-}
-
-.control-group {
-    border-top: 1px solid #3a4b60;
-    padding: 12px 0;
-}
-
-.control-group h3,
-.instructions h3 {
-    color: #f5c75e;
-    margin-bottom: 8px;
-}
-
-.control-group p {
-    font-size: 13px;
-    color: #d5deeb;
-    margin: 6px 0;
-    overflow-wrap: anywhere;
-}
-
-.control-group strong {
-    color: #75e6a2;
-}
-
-.instructions {
-    border-top: 1px solid #3a4b60;
-    padding-top: 12px;
-}
-
-.instructions ul {
-    padding-left: 18px;
-}
-
-.instructions li {
-    color: #c5d0df;
-    font-size: 13px;
-    margin: 7px 0;
-    line-height: 1.4;
-}
-
-footer {
-    text-align: center;
-    color: #8292a8;
-    padding: 18px 0 5px;
-    font-size: 13px;
-}
-
-/* RESPONSIVE */
-
-@media (max-width: 1100px) {
-    .hud-dashboard {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-
-    .game-layout {
-        grid-template-columns: 1fr;
-    }
-
-    .control-panel {
-        width: 100%;
-    }
-}
-
-@media (max-width: 600px) {
-    body {
-        padding: 10px;
-    }
-
-    .hud-dashboard {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
-    }
-
-    .hud-card {
-        padding: 12px;
-    }
-
-    .hud-card strong {
-        font-size: 23px;
-    }
-
-    .status-dashboard {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .event-item {
-        grid-column: 1 / -1;
-    }
-
-    .signal-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .phase-badge {
-        font-size: 11px;
-    }
-
-    .map-heading {
-        align-items: flex-start;
-        flex-direction: column;
-    }
-}
-
-/* =========================================
-   PHASE 11 - BEGINNER RAILWAY ROOM
-========================================= */
 
 .beginner-guide {
     background: #1b293b;
@@ -393,45 +128,37 @@ footer {
     border-left: 5px solid #55c58b;
     border-radius: 10px;
     padding: 18px;
-    margin-bottom: 18px;
+    margin-bottom: 16px;
 }
 
-.beginner-guide-heading {
+.guide-heading {
     display: flex;
-    justify-content: space-between;
     align-items: center;
+    justify-content: space-between;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 12px;
+    margin-bottom: 15px;
 }
 
-.beginner-guide-heading h2 {
+.guide-heading h2 {
     color: #62c6ff;
     font-size: 19px;
+    margin-bottom: 6px;
 }
 
-.beginner-tag {
-    background: #174f3b;
-    color: #7af0b2;
-    padding: 7px 11px;
-    border-radius: 20px;
-    font-size: 11px;
-    font-weight: bold;
-}
-
-.beginner-description {
+.guide-heading p {
     color: #bdcadd;
     font-size: 13px;
-    line-height: 1.6;
-    margin: 12px 0;
+    line-height: 1.5;
 }
 
-.beginner-steps {
+.challenge-steps {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 10px;
 }
 
-.beginner-step {
+.challenge-step {
     background: #142235;
     border: 1px solid #344b63;
     border-radius: 8px;
@@ -441,18 +168,18 @@ footer {
     gap: 8px;
 }
 
-.beginner-step strong {
+.challenge-step strong {
     color: #f5c75e;
     font-size: 12px;
 }
 
-.beginner-step span {
+.challenge-step span {
     color: #c5d0df;
     font-size: 12px;
     line-height: 1.5;
 }
 
-.beginner-objective {
+.objective-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -465,29 +192,349 @@ footer {
     margin-top: 13px;
 }
 
-.beginner-objective span {
+.objective-row span {
     color: #9bb9aa;
     font-size: 11px;
     font-weight: bold;
 }
 
-.beginner-objective strong {
+.objective-row strong {
     color: #75e6a2;
     font-size: 14px;
 }
 
-@media (max-width: 900px) {
-    .beginner-steps {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+.signal-dashboard {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
 }
 
-@media (max-width: 500px) {
-    .beginner-steps {
+.signal-card {
+    background: #1b293b;
+    border: 1px solid #344a62;
+    border-radius: 10px;
+    padding: 15px;
+}
+
+.signal-card h3 {
+    color: #65c7ff;
+    font-size: 15px;
+    margin-bottom: 10px;
+}
+
+.signal-card p {
+    color: #b8c7d8;
+    font-size: 12px;
+    margin-top: 7px;
+}
+
+.signal-card strong {
+    color: #ffffff;
+}
+
+.game-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 310px;
+    gap: 16px;
+    align-items: start;
+}
+
+.game-panel,
+.control-panel {
+    background: #1b293b;
+    border: 1px solid #344a62;
+    border-radius: 12px;
+    padding: 15px;
+    min-width: 0;
+}
+
+.canvas-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.canvas-heading h2,
+.control-panel > h2 {
+    color: #65c7ff;
+    font-size: 17px;
+}
+
+.canvas-heading span {
+    color: #aabbd0;
+    font-size: 11px;
+}
+
+.canvas-wrapper {
+    width: 100%;
+    overflow: hidden;
+    border: 2px solid #526b7c;
+    border-radius: 8px;
+    background: #527c43;
+}
+
+#gameCanvas {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.game-buttons {
+    display: flex;
+    gap: 10px;
+    margin-top: 13px;
+}
+
+button {
+    border: none;
+    border-radius: 6px;
+    padding: 10px 12px;
+    background: #277bb5;
+    color: #ffffff;
+    font-weight: bold;
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+button:hover {
+    background: #3698d8;
+}
+
+button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.secondary-button {
+    background: #4b6077;
+}
+
+.secondary-button:hover {
+    background: #617d9b;
+}
+
+.danger-button {
+    background: #a83d48;
+}
+
+.danger-button:hover {
+    background: #c34d59;
+}
+
+.legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 15px;
+    margin-top: 14px;
+    color: #bdcadd;
+    font-size: 11px;
+}
+
+.legend span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.legend-dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+}
+
+.express {
+    background: #e74c3c;
+}
+
+.passenger {
+    background: #3498db;
+}
+
+.cargo {
+    background: #f1c40f;
+}
+
+.red {
+    background: #ff5555;
+}
+
+.green {
+    background: #55e28b;
+}
+
+.control-panel > h2 {
+    margin-bottom: 15px;
+}
+
+.control-section {
+    background: #142235;
+    border: 1px solid #344b63;
+    border-radius: 8px;
+    padding: 13px;
+    margin-bottom: 12px;
+}
+
+.control-section h3 {
+    color: #f5c75e;
+    font-size: 13px;
+    margin-bottom: 10px;
+}
+
+.control-section p {
+    color: #c5d0df;
+    font-size: 11px;
+    line-height: 1.55;
+    margin-bottom: 7px;
+    overflow-wrap: anywhere;
+}
+
+.control-section p strong {
+    color: #ffffff;
+}
+
+.button-group {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+    margin: 10px 0;
+}
+
+.button-group button {
+    padding: 9px 5px;
+    font-size: 10px;
+}
+
+.signal-button {
+    width: 100%;
+    background: #7256a5;
+}
+
+.signal-button:hover {
+    background: #886cc0;
+}
+
+.instructions .red-text {
+    color: #ff7777;
+}
+
+.instructions .yellow-text {
+    color: #ffd166;
+}
+
+.instructions .green-text {
+    color: #65e59b;
+}
+
+.small-note {
+    color: #8fa6bd !important;
+    font-style: italic;
+}
+
+.route-help p {
+    margin-bottom: 5px;
+}
+
+footer {
+    text-align: center;
+    color: #8195aa;
+    font-size: 11px;
+    margin-top: 20px;
+    padding: 10px;
+}
+
+@media (max-width: 1100px) {
+    .hud-dashboard {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .game-layout {
         grid-template-columns: 1fr;
     }
 
-    .beginner-guide-heading h2 {
-        font-size: 16px;
+    .control-panel {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .control-panel > h2 {
+        grid-column: 1 / -1;
+        margin-bottom: 0;
+    }
+
+    .control-section {
+        margin-bottom: 0;
+    }
+
+    .challenge-steps {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 650px) {
+    body {
+        padding: 10px;
+    }
+
+    .main-header h1 {
+        font-size: 21px;
+    }
+
+    .hud-dashboard {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .status-dashboard {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .event-status {
+        grid-column: 1 / -1;
+    }
+
+    .signal-dashboard {
+        grid-template-columns: 1fr;
+    }
+
+    .challenge-steps {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .control-panel {
+        grid-template-columns: 1fr;
+    }
+
+    .control-panel > h2 {
+        grid-column: auto;
+    }
+
+    .canvas-heading {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}
+
+@media (max-width: 420px) {
+    .challenge-steps {
+        grid-template-columns: 1fr;
+    }
+
+    .game-buttons {
+        flex-direction: column;
+    }
+
+    .game-buttons button {
+        width: 100%;
+    }
+
+    .objective-row {
+        align-items: flex-start;
+        flex-direction: column;
     }
 }

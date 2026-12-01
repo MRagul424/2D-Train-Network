@@ -4,197 +4,198 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>G0084: Train Network</title>
+    <title>G0084 - Train Network</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <header class="game-header">
-        <div>
-            <h1>🚆 G0084: Train Network</h1>
-            <p>Railway Traffic Management Simulator</p>
-        </div>
-        <span class="phase-badge">PHASE 10 – HUD STATE TRACKING</span>
-    </header>
 
-    <!-- PROFESSIONAL HUD -->
-    <section class="hud-dashboard">
-        <div class="hud-card score-card">
-            <span class="hud-label">CURRENT SCORE</span>
-            <strong id="scoreValue">0</strong>
-        </div>
+<header class="main-header">
+    <div>
+        <h1>🚆 G0084: Train Network</h1>
+        <p>Plan routes. Control signals. Deliver trains safely.</p>
+    </div>
+    <span class="phase-badge">PHASE 12 · ROUTE CHALLENGES</span>
+</header>
 
-        <div class="hud-card timer-card">
-            <span class="hud-label">COUNTDOWN</span>
-            <strong id="timerValue">03:00</strong>
-        </div>
+<section class="hud-dashboard">
+    <div class="hud-card">
+        <span>⭐ Score</span>
+        <strong id="scoreValue">0</strong>
+    </div>
+    <div class="hud-card">
+        <span>⏱ Time Left</span>
+        <strong id="timerValue">05:00</strong>
+    </div>
+    <div class="hud-card">
+        <span>📦 Delivered</span>
+        <strong id="deliveredValue">0</strong>
+    </div>
+    <div class="hud-card">
+        <span>🚆 Active Trains</span>
+        <strong id="activeValue">3</strong>
+    </div>
+    <div class="hud-card">
+        <span>⚠ Delayed</span>
+        <strong id="delayedValue">0</strong>
+    </div>
+    <div class="hud-card">
+        <span>🚨 Collisions</span>
+        <strong id="collisionValue">0</strong>
+    </div>
+</section>
 
-        <div class="hud-card">
-            <span class="hud-label">DELIVERED</span>
-            <strong id="deliveredValue">0</strong>
-        </div>
+<section class="status-dashboard">
+    <div>
+        <span>LEVEL</span>
+        <strong id="levelValue">1</strong>
+    </div>
+    <div>
+        <span>GAME STATUS</span>
+        <strong id="statusValue" class="status-running">RUNNING</strong>
+    </div>
+    <div class="event-status">
+        <span>EVENT</span>
+        <strong id="eventValue">Select a train to begin.</strong>
+    </div>
+</section>
 
-        <div class="hud-card">
-            <span class="hud-label">ACTIVE TRAINS</span>
-            <strong id="activeValue">0</strong>
-        </div>
-
-        <div class="hud-card warning-card">
-            <span class="hud-label">DELAYED TRAINS</span>
-            <strong id="delayedValue">0</strong>
-        </div>
-
-        <div class="hud-card danger-card">
-            <span class="hud-label">COLLISIONS</span>
-            <strong id="collisionValue">0</strong>
-        </div>
-    </section>
-
-    <section class="status-dashboard">
-        <div class="status-item">
-            <span class="hud-label">CURRENT LEVEL</span>
-            <strong id="levelValue">1</strong>
-        </div>
-
-        <div class="status-item">
-            <span class="hud-label">GAME STATUS</span>
-            <strong id="statusValue" class="status-running">RUNNING</strong>
-        </div>
-
-        <div class="status-item event-item">
-            <span class="hud-label">LATEST EVENT</span>
-            <strong id="eventValue">Manage signals and deliver trains safely.</strong>
-        </div>
-    </section>
-
-    <!-- SIGNAL INFORMATION -->
-    <section class="signal-dashboard">
-        <h2>🚦 Live Signal Information</h2>
-
-        <div class="signal-grid">
-            <div class="signal-card">
-                <h3>Junction J1</h3>
-                <p>Signal: <strong id="j1SignalValue">GREEN</strong></p>
-                <p>Route: <strong id="j1RouteValue">HORIZONTAL</strong></p>
-                <p>Junction: <strong id="j1OccupancyValue">CLEAR</strong></p>
-            </div>
-
-            <div class="signal-card">
-                <h3>Junction J2</h3>
-                <p>Signal: <strong id="j2SignalValue">GREEN</strong></p>
-                <p>Route: <strong id="j2RouteValue">HORIZONTAL</strong></p>
-                <p>Junction: <strong id="j2OccupancyValue">CLEAR</strong></p>
-            </div>
-        </div>
-    </section>
-
-<!-- PHASE 11: BEGINNER LEVEL GUIDE -->
 <section class="beginner-guide">
-    <div class="beginner-guide-heading">
-        <h2>🎓 Level 1 – Beginner Railway Room</h2>
-        <span class="beginner-tag">TRAINING LEVEL</span>
+    <div class="guide-heading">
+        <div>
+            <h2>🎓 Level 1 – Route Challenges</h2>
+            <p>Complete three deliveries by planning routes and managing railway signals.</p>
+        </div>
+        <span class="beginner-tag">BEGINNER LEVEL</span>
     </div>
 
-    <p class="beginner-description">
-        Learn how to operate trains, select destinations, manage signals,
-        and control railway junctions safely.
-    </p>
-
-    <div class="beginner-steps">
-        <div class="beginner-step">
-            <strong>01 – Select Train</strong>
+    <div class="challenge-steps">
+        <div class="challenge-step">
+            <strong>01 · Select Train</strong>
             <span>Click a train on the railway map.</span>
         </div>
-
-        <div class="beginner-step">
-            <strong>02 – Select Destination</strong>
-            <span>Click a station to assign its destination.</span>
+        <div class="challenge-step">
+            <strong>02 · Choose Destination</strong>
+            <span>Click a different station to assign its route.</span>
         </div>
-
-        <div class="beginner-step">
-            <strong>03 – Manage Signals</strong>
-            <span>Red stops trains; green permits entry; yellow means caution.</span>
+        <div class="challenge-step">
+            <strong>03 · Check Route</strong>
+            <span>Read the selected train's route instructions.</span>
         </div>
-
-        <div class="beginner-step">
-            <strong>04 – Control Junctions</strong>
-            <span>Choose the correct horizontal or vertical route.</span>
+        <div class="challenge-step">
+            <strong>04 · Control Junctions</strong>
+            <span>Set the required route and manage signals.</span>
         </div>
-
-        <div class="beginner-step">
-            <strong>05 – Complete Objective</strong>
-            <span>Deliver 3 trains without a collision.</span>
+        <div class="challenge-step">
+            <strong>05 · Deliver Trains</strong>
+            <span>Deliver 3 trains safely before time runs out.</span>
         </div>
     </div>
 
-    <div class="beginner-objective">
+    <div class="objective-row">
         <span>LEVEL OBJECTIVE</span>
         <strong id="levelObjective">Deliver 3 trains safely (0/3)</strong>
     </div>
 </section>
 
-    <main class="game-layout">
-        <section class="game-section">
-            <div class="map-heading">
-                <h2>Railway Network Map</h2>
-                <span>Click trains and stations to manage routes</span>
-            </div>
+<section class="signal-dashboard">
+    <div class="signal-card">
+        <h3>Junction J1</h3>
+        <p>Signal: <strong id="j1SignalValue">GREEN</strong></p>
+        <p>Route: <strong id="j1RouteValue">HORIZONTAL</strong></p>
+        <p>Status: <strong id="j1OccupancyValue">CLEAR</strong></p>
+    </div>
 
-            <canvas id="gameCanvas" width="1200" height="650">
-                Your browser does not support HTML5 Canvas.
-            </canvas>
+    <div class="signal-card">
+        <h3>Junction J2</h3>
+        <p>Signal: <strong id="j2SignalValue">GREEN</strong></p>
+        <p>Route: <strong id="j2RouteValue">HORIZONTAL</strong></p>
+        <p>Status: <strong id="j2OccupancyValue">CLEAR</strong></p>
+    </div>
+</section>
 
-            <div class="game-buttons">
-                <button id="pauseBtn">Pause</button>
-                <button id="restartBtn" class="restart-button">Restart</button>
-            </div>
+<main class="game-layout">
+    <section class="game-panel">
+        <div class="canvas-heading">
+            <h2>Railway Network Map</h2>
+            <span>Click trains and stations to plan routes</span>
+        </div>
+
+        <div class="canvas-wrapper">
+            <canvas id="gameCanvas" width="1200" height="650"></canvas>
+        </div>
+
+        <div class="game-buttons">
+            <button id="pauseBtn" class="secondary-button">Pause</button>
+            <button id="restartBtn" class="danger-button">Restart Level</button>
+        </div>
+
+        <div class="legend">
+            <span><i class="legend-dot express"></i> Express</span>
+            <span><i class="legend-dot passenger"></i> Passenger</span>
+            <span><i class="legend-dot cargo"></i> Cargo</span>
+            <span><i class="legend-dot red"></i> Red Signal</span>
+            <span><i class="legend-dot green"></i> Green Signal</span>
+        </div>
+    </section>
+
+    <aside class="control-panel">
+        <h2>Railway Controls</h2>
+
+        <section class="control-section">
+            <h3>Selected Train</h3>
+            <p id="selectedTrain">Select a train on the map.</p>
+            <p id="destinationInfo">Destination: —</p>
+            <p id="routeInfo">Route: —</p>
+            <p id="nextJunctionInfo">Next junction: —</p>
+            <p id="scheduleInfo">Scheduled arrival: —</p>
+            <p id="actualInfo">Actual arrival: —</p>
+            <p id="waitingInfo">Red signal waiting: 0.0s</p>
+            <p id="delayInfo">Current delay: 0.0s</p>
         </section>
 
-        <aside class="control-panel">
-            <h2>🚦 Railway Controls</h2>
-
-            <div class="control-group">
-                <h3>Junction J1</h3>
-                <p>Signal: <strong id="j1Signal">GREEN</strong></p>
-                <button data-signal="J1">Change Signal</button>
+        <section class="control-section">
+            <h3>Junction J1</h3>
+            <p>Choose the route required by the selected train.</p>
+            <div class="button-group">
                 <button data-route="J1" data-value="horizontal">Horizontal</button>
                 <button data-route="J1" data-value="vertical">Vertical</button>
             </div>
+            <button class="signal-button" data-signal="J1">Change J1 Signal</button>
+        </section>
 
-            <div class="control-group">
-                <h3>Junction J2</h3>
-                <p>Signal: <strong id="j2Signal">GREEN</strong></p>
-                <button data-signal="J2">Change Signal</button>
+        <section class="control-section">
+            <h3>Junction J2</h3>
+            <p>Set the route before the train reaches the junction.</p>
+            <div class="button-group">
                 <button data-route="J2" data-value="horizontal">Horizontal</button>
                 <button data-route="J2" data-value="vertical">Vertical</button>
             </div>
+            <button class="signal-button" data-signal="J2">Change J2 Signal</button>
+        </section>
 
-            <div class="control-group">
-                <h3>Selected Train</h3>
-                <p id="selectedTrain">Select a train on the map.</p>
-                <p id="destinationInfo">Destination: —</p>
-                <p id="scheduleInfo">Scheduled arrival: —</p>
-                <p id="actualInfo">Actual arrival: —</p>
-                <p id="waitingInfo">Red signal waiting: 0.0s</p>
-                <p id="delayInfo">Current delay: 0.0s</p>
-            </div>
+        <section class="control-section instructions">
+            <h3>Signal Instructions</h3>
+            <p><strong class="red-text">RED:</strong> Train must stop.</p>
+            <p><strong class="yellow-text">YELLOW:</strong> Proceed cautiously at reduced speed.</p>
+            <p><strong class="green-text">GREEN:</strong> Proceed if the route is correct and the junction is clear.</p>
+            <p class="small-note">Signals cycle: Red → Yellow → Green → Red.</p>
+        </section>
 
-            <div class="instructions">
-                <h3>How to Play</h3>
-                <ul>
-                    <li>Click a train to select it.</li>
-                    <li>Click a station to assign a destination.</li>
-                    <li>Manage signals and junction routes.</li>
-                    <li>Watch the countdown and score.</li>
-                    <li>Deliver trains safely and on time.</li>
-                </ul>
-            </div>
-        </aside>
-    </main>
+        <section class="control-section route-help">
+            <h3>Route Planning Tips</h3>
+            <p>• A train follows the route assigned to it.</p>
+            <p>• Check every junction on its route.</p>
+            <p>• A junction can only be reserved by one train at a time.</p>
+            <p>• Change a junction route when it is clear.</p>
+            <p>• Avoid conflicting train movements.</p>
+        </section>
+    </aside>
+</main>
 
-    <footer>
-        <p>G0084: Train Network | Phase 10 – HUD State Tracking</p>
-    </footer>
+<footer>
+    <p>G0084 Train Network · Phase 12 · Level 1 Route Challenges</p>
+</footer>
 
-    <script src="script.js"></script>
+<script src="script.js"></script>
 </body>
 </html>
