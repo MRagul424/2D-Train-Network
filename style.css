@@ -1,4 +1,3 @@
-
 * {
     margin: 0;
     padding: 0;
@@ -73,6 +72,22 @@ body {
     margin-top: 8px;
     color: #65c7ff;
     font-size: 22px;
+}
+
+.score-card {
+    border-color: #397a69;
+}
+
+.score-card strong {
+    color: #75e6a2;
+}
+
+.score-card small {
+    display: block;
+    margin-top: 6px;
+    color: #b8c9dc;
+    font-size: 10px;
+    line-height: 1.4;
 }
 
 #timerCard.warning {
@@ -367,7 +382,9 @@ button:disabled {
 
 .result-card {
     width: 100%;
-    max-width: 480px;
+    max-width: 520px;
+    max-height: 92vh;
+    overflow-y: auto;
     background: #1c2b40;
     border: 1px solid #4c7297;
     border-radius: 13px;
@@ -386,9 +403,32 @@ button:disabled {
     line-height: 1.6;
 }
 
+.rating-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 16px;
+    padding: 14px;
+    background: #173b35;
+    border: 1px solid #397a69;
+    border-radius: 8px;
+}
+
+.rating-panel span {
+    color: #b8c9dc;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.rating-panel strong {
+    color: #75e6a2;
+    font-size: 22px;
+}
+
 .result-stats {
     text-align: left;
-    margin: 20px 0;
+    margin: 16px 0;
     background: #142235;
     padding: 15px;
     border-radius: 8px;
@@ -401,11 +441,16 @@ button:disabled {
     padding: 7px 0;
     border-bottom: 1px solid #34465d;
     color: #c5d0df;
-    font-size: 13px;
+    font-size: 12px;
+}
+
+.result-stats p:last-child {
+    border-bottom: none;
 }
 
 .result-stats strong {
     color: #70e3a0;
+    text-align: right;
 }
 
 .result-buttons {
@@ -479,5 +524,13 @@ body.level-two .level2-control {
 
     .bottom-panel {
         grid-template-columns: 1fr;
+    }
+
+    .result-card {
+        padding: 18px;
+    }
+
+    .result-stats p {
+        font-size: 11px;
     }
 }

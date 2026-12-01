@@ -1,9 +1,550 @@
+    ) {
+        return false;
+    }
 
+    return true;
+}
+
+function getTrainNextNodes(train) {
+    if (!train.path || train.path.length < 2) return null;
+
+    return {
+        current: train.path[train.pathIndex],
+        next: train.path[train.pathIndex + 1]
+    };
+}
+
+function canTrainEnterJunction(train, junctionId, nextNode) {
+    const junction = junctions[junctionId];
+
+    if (!junction) return true;
+
+    if (!isJunctionSafe(junctionId, train.id)) {
+        train.waitingAtSignal = junction.signalState === "RED";
+        return false;
+    }
+
+    const direction = getSegmentDirection(junctionId, nextNode);
+
+    if (
+        direction !== "DIAGONAL" &&
+        junction.selectedRoute !== direction
+    ) {
+        train.waitingAtSignal = false;
+        return false;
+    }
+
+    train.waitingAtSignal = false;
+    return true;
+}
+
+function reserveJunction(train, junctionId) {
+    const junction = junctions[junctionId];
+    if (!junction) return;
+
+    if (
+        junction.reservedBy !== null &&
+        junction.reservedBy !== train.id
+    ) {
+        return;
+    }
+
+    junction.reservedBy = train.id;
+    junction.occupiedBy = train.id;
+    train.reservedJunction = junctionId;
+}
+
+function releaseJunction(train) {
+    if (!train.reservedJunction) return;
+
+    const junction = junctions[train.reservedJunction];
+
+    if (junction) {
+        if (junction.reservedBy === train.id) {
+            junction.reservedBy = null;
+        }
+
+        if (junction.occupiedBy === train.id) {
+            junction.occupiedBy = null;
+        }
+
+        if (junction.pendingRed) {
+            junction.signalState = "RED";
+            junction.pendingRed = false;
+        }
+    }
+
+    train.reservedJunction = null;
+}
+
+function cycleSignal(junctionId) {
+    const junction = junctions[junctionId];
+
+    if (!junction || game.paused || game.gameOver || game.levelComplete) {
+        return;
+    }
+
+    const currentIndex = SIGNAL_STATES.indexOf(junction.signalState);
+    const nextState = SIGNAL_STATES[(currentIndex + 1) % SIGNAL_STATES.length];
+
+    if (
+        nextState === "RED" &&
+        (junction.reservedBy !== null || junction.occupiedBy !== null)
+    ) {
+        junction.pendingRed = true;
+        game.message =
+            `${junctionId}: Red signal will activate after the train clears.`;
+    } else {
+        junction.signalState = nextState;
+        junction.pendingRed = false;
+        game.message = `${junctionId} signal changed to ${nextState}.`;
+    }
+
+    updateHUD();
+}
+
+function changeJunctionRoute(junctionId) {
+    const junction = junctions[junctionId];
+
+    if (!junction || game.paused || game.gameOver || game.levelComplete) {
+        return;
+    }
+
+    if (
+        junction.reservedBy !== null ||
+        junction.occupiedBy !== null
+    ) {
+        game.message =
+            `${junctionId} is locked until the train clears it.`;
+        return;
+    }
+
+    junction.selectedRoute =
+        junction.selectedRoute === "HORIZONTAL"
+            ? "VERTICAL"
+            : "HORIZONTAL";
+
+    game.message =
+        `${junctionId} route changed to ${junction.selectedRoute}.`;
+
+    updateHUD();
+}
+
+/* =========================================
+   TRAIN MOVEMENT AND TRAFFIC SAFETY
+========================================= */
+
+function getDistance(a, b) {
+    return Math.hypot(b.x - a.x, b.y - a.y);
+}
+
+function getTrainTarget(train) {
+    if (!train.path || train.pathIndex >= train.path.length - 1) {
+        return null;
+    }
+
+    const nextNodeId = train.path[train.pathIndex + 1];
+    return {
+        id: nextNodeId,
+        node: nodes[nextNodeId]
+    };
+}
+
+function hasTrainAhead(train) {
+    const target = getTrainTarget(train);
+    if (!target) return false;
+
+    const currentNodeId = train.path[train.pathIndex];
+    const nextNodeId = target.id;
+
+    return trains.some(other => {
+        if (
+            other.id === train.id ||
+            other.delivered ||
+            other.collision ||
+            !other.moving
+        ) {
+            return false;
+        }
+
+        const otherCurrent = other.path[other.pathIndex];
+        const otherNext = other.path[other.pathIndex + 1];
+
+        const sameEdge =
+            (otherCurrent === currentNodeId && otherNext === nextNodeId) ||
+            (otherCurrent === nextNodeId && otherNext === currentNodeId);
+
+        if (!sameEdge) return false;
+
+        return getDistance(train, other) < CONFIG.trainSpacing;
+    });
+}
+
+function getTrainDelay(train) {
+    if (!train.scheduledArrival) return 0;
+
+    const expected = train.scheduledArrival;
+    const current = train.delivered
+        ? train.actualArrival
+        : game.elapsedTime;
+
+    return Math.max(0, current - expected);
+}
+
+function updateDelayManagement(train, deltaTime) {
+    if (!train.delivered && train.waitingAtSignal) {
+        train.waitTime += deltaTime;
+    }
+
+    train.delaySeconds = getTrainDelay(train);
+
+    if (
+        !train.delayCounted &&
+        train.scheduledArrival > 0 &&
+        game.elapsedTime > train.scheduledArrival
+    ) {
+        train.delayCounted = true;
+        game.delayedCount++;
+    }
+}
+
+function updateTrain(train, deltaTime) {
+    if (
+        !train.moving ||
+        train.delivered ||
+        train.collision ||
+        game.gameOver
+    ) {
+        return;
+    }
+
+    const target = getTrainTarget(train);
+
+    if (!target) {
+        deliverTrain(train);
+        return;
+    }
+
+    const currentNodeId = train.path[train.pathIndex];
+    const nextNodeId = target.id;
+
+    // If the next node is a junction, check its signal and route.
+    if (junctions[nextNodeId]) {
+        if (!canTrainEnterJunction(train, nextNodeId, train.path[train.pathIndex + 2] || currentNodeId)) {
+            train.waitTime += deltaTime;
+            train.waitingAtSignal =
+                junctions[nextNodeId].signalState === "RED";
+            updateDelayManagement(train, deltaTime);
+            return;
+        }
+
+        reserveJunction(train, nextNodeId);
+    }
+
+    if (hasTrainAhead(train)) {
+        train.waitTime += deltaTime;
+        updateDelayManagement(train, deltaTime);
+        return;
+    }
+
+    const dx = target.node.x - train.x;
+    const dy = target.node.y - train.y;
+    const distance = Math.hypot(dx, dy);
+
+    if (distance < 1) {
+        train.x = target.node.x;
+        train.y = target.node.y;
+
+        const previousNode = currentNodeId;
+        train.pathIndex++;
+
+        if (junctions[previousNode]) {
+            releaseJunction(train);
+        }
+
+        if (train.pathIndex >= train.path.length - 1) {
+            deliverTrain(train);
+            return;
+        }
+
+        updateTrain(train, deltaTime);
+        return;
+    }
+
+    train.angle = Math.atan2(dy, dx);
+
+    let movementSpeed = train.speed;
+
+    if (train.reservedJunction) {
+        const activeJunction = junctions[train.reservedJunction];
+
+        if (activeJunction && activeJunction.signalState === "YELLOW") {
+            movementSpeed *= 0.5;
+        }
+    }
+
+    const movement = Math.min(distance, movementSpeed * deltaTime);
+
+    train.x += (dx / distance) * movement;
+    train.y += (dy / distance) * movement;
+
+    train.waitingAtSignal = false;
+
+    updateDelayManagement(train, deltaTime);
+}
+
+function deliverTrain(train) {
+    if (train.delivered) return;
+
+    train.delivered = true;
+    train.moving = false;
+    train.waiting = false;
+
+    train.actualArrival = game.elapsedTime;
+    train.delaySeconds = getTrainDelay(train);
+
+    releaseJunction(train);
+
+    game.delivered++;
+    game.safeDeliveries++;
+
+    // PHASE 16: delivery and punctuality rewards.
+    const deliveryPoints = 100;
+    addScore(deliveryPoints, "deliveryPoints");
+
+    let onTimeBonus = 0;
+
+    if (train.delaySeconds <= 0.01) {
+        onTimeBonus = 50;
+        addScore(onTimeBonus, "onTimeBonuses");
+    }
+
+    // Late trains receive a penalty for every full five seconds late.
+    // The penalty is capped at 75 points per delivery.
+    let delayPenalty = 0;
+
+    if (train.delaySeconds > 0.01) {
+        delayPenalty = Math.min(
+            75,
+            Math.floor(train.delaySeconds / 5) * 5
+        );
+
+        if (delayPenalty > 0) {
+            game.score = Math.max(0, game.score - delayPenalty);
+            game.scoreBreakdown.delayPenalties += delayPenalty;
+            syncCurrentLevelScore();
+        }
+    }
+
+    game.message =
+        `Train ${train.id} delivered! +${deliveryPoints}` +
+        (onTimeBonus ? ` +${onTimeBonus} on-time bonus` : "") +
+        (delayPenalty ? ` -${delayPenalty} delay penalty` : "");
+
+    if (game.delivered >= currentSettings().requiredDeliveries) {
+        completeLevel();
+    }
+
+    updateHUD();
+}
+
+/* =========================================
+   COLLISION DETECTION
+========================================= */
+
+function getTrainBounds(train) {
+    const cosine = Math.abs(Math.cos(train.angle));
+    const sine = Math.abs(Math.sin(train.angle));
+
+    const width =
+        CONFIG.trainLength * cosine +
+        CONFIG.trainWidth * sine;
+
+    const height =
+        CONFIG.trainLength * sine +
+        CONFIG.trainWidth * cosine;
+
+    return {
+        left: train.x - width / 2,
+        right: train.x + width / 2,
+        top: train.y - height / 2,
+        bottom: train.y + height / 2
+    };
+}
+
+function boxesOverlap(a, b) {
+    return (
+        a.left < b.right &&
+        a.right > b.left &&
+        a.top < b.bottom &&
+        a.bottom > b.top
+    );
+}
+
+function checkActualCollisions() {
+    if (game.gameOver || game.levelComplete) return;
+
+    const activeTrains = trains.filter(train =>
+        !train.delivered && !train.collision
+    );
+
+    for (let i = 0; i < activeTrains.length; i++) {
+        for (let j = i + 1; j < activeTrains.length; j++) {
+            const first = activeTrains[i];
+            const second = activeTrains[j];
+
+            if (
+                boxesOverlap(
+                    getTrainBounds(first),
+                    getTrainBounds(second)
+                )
+            ) {
+                triggerGameOver(
+                    `Collision detected between Train ${first.id} and Train ${second.id}.`
+                );
+                return;
+            }
+        }
+    }
+}
+
+function triggerGameOver(message) {
+    if (game.gameOver || game.levelComplete) return;
+
+    game.gameOver = true;
+    game.message = message;
+    game.collisionEvents++;
+
+    trains.forEach(train => {
+        train.moving = false;
+        train.waiting = true;
+        releaseJunction(train);
+    });
+
+    syncCurrentLevelScore();
+    showResult(false);
+}
+
+/* =========================================
+   LEVEL 2 - DYNAMIC TRAFFIC
+========================================= */
+
+function spawnTrain() {
+    if (game.gameOver || game.levelComplete) return;
+
+    const traffic = getTrafficSettings();
+
+    if (getActiveTrainCount() >= traffic.maxTrains) return;
+
+    const possibleStarts = currentSettings().starts;
+    const availableStarts = possibleStarts.filter(start =>
+        !trains.some(train =>
+            !train.delivered &&
+            !train.collision &&
+            train.start === start &&
+            train.waiting
+        )
+    );
+
+    if (availableStarts.length === 0) return;
+
+    const start =
+        availableStarts[Math.floor(Math.random() * availableStarts.length)];
+
+    const typeIndex = Math.floor(Math.random() * TRAIN_TYPES.length);
+    const train = createTrain(start, typeIndex);
+
+    trains.push(train);
+    game.message = `New ${train.type} train ${train.id} is waiting at ${nodes[start].name}.`;
+}
+
+function updateSpawning(deltaTime) {
+    if (game.gameOver || game.levelComplete) return;
+
+    const traffic = getTrafficSettings();
+
+    game.spawnTimer += deltaTime;
+
+    if (game.spawnTimer >= traffic.spawnInterval) {
+        game.spawnTimer = 0;
+        spawnTrain();
+    }
+}
+
+/* =========================================
+   LEVEL 2 - TRACK GEOMETRY CHANGES
+========================================= */
+
+function canChangeGeometry() {
+    const junction = junctions.J2;
+
+    if (
+        junction &&
+        (junction.reservedBy !== null || junction.occupiedBy !== null)
+    ) {
+        return false;
+    }
+
+    // Do not change the layout while a train is close to J2.
+    return !trains.some(train =>
+        !train.delivered &&
+        !train.collision &&
+        getDistance(train, nodes.J2) < 100
+    );
+}
+
+function updateGeometry(deltaTime) {
+    if (game.level !== 2 || game.gameOver || game.levelComplete) return;
+
+    game.geometryTimer -= deltaTime;
+
+    if (game.geometryTimer > 0) return;
+
+    if (!canChangeGeometry()) {
+        game.geometryTimer = 3;
+        game.message = "Track layout change waiting for a safe moment.";
+        return;
+    }
+
+    game.alternateGeometry = !game.alternateGeometry;
+
+    // Rebuild the network using the new geometry.
+    const previousPaths = trains
+        .filter(train => train.moving && !train.delivered)
+        .map(train => ({
+            train,
+            remainingPath: train.path.slice(train.pathIndex)
+        }));
+
+    createNetwork(2);
+
+    // Recalculate paths after the layout changes.
+    previousPaths.forEach(item => {
+        const train = item.train;
+
+        if (train.destination) {
+            const newPath = findPath(
+                item.remainingPath[0],
+                train.destination
+            );
+
+            if (newPath) {
+                train.path = newPath;
+                train.pathIndex = 0;
+            }
+        }
+    });
+
+    game.geometryTimer = CONFIG.geometryChangeInterval;
+    game.message = game.alternateGeometry
+        ? "Track layout changed: alternate connection is active."
+        : "Track layout changed: standard connection is active.";
+}
 "use strict";
 
 /* =========================================
    G0084 - TRAIN NETWORK
-   PHASE 15: LEVEL 2 COUNTDOWN CHALLENGES
+   PHASE 16: SCORE AND REWARD SYSTEM
 ========================================= */
 
 const canvas = document.getElementById("gameCanvas");
@@ -130,6 +671,65 @@ let levelOneUnlocked = false;
 let lastTimerWarning = "";
 
 /* =========================================
+   PHASE 16 - PERSISTENT SCORE LEDGER
+========================================= */
+
+// Each level has its own score. The total is calculated from both levels.
+let scoreLedger = {
+    level1: 0,
+    level2: 0
+};
+
+function getLevelScore(level = game.level) {
+    return scoreLedger[`level${level}`] || 0;
+}
+
+function getTotalScore() {
+    return scoreLedger.level1 + scoreLedger.level2;
+}
+
+function syncCurrentLevelScore() {
+    if (game) {
+        scoreLedger[`level${game.level}`] = game.score;
+    }
+}
+
+function addScore(points, category) {
+    const safePoints = Math.trunc(points);
+
+    game.score = Math.max(0, game.score + safePoints);
+    game.scoreBreakdown[category] += Math.max(0, safePoints);
+
+    if (category === "delayPenalties") {
+        game.scoreBreakdown.delayPenalties += Math.max(0, -safePoints);
+    }
+
+    syncCurrentLevelScore();
+}
+
+function getPerformanceRating() {
+    const maximumPossible =
+        currentSettings().requiredDeliveries * 150 + 200;
+
+    const percentage = maximumPossible > 0
+        ? (game.score / maximumPossible) * 100
+        : 0;
+
+    if (
+        game.levelComplete &&
+        percentage >= 90 &&
+        game.collisionEvents === 0
+    ) {
+        return "EXCELLENT";
+    }
+
+    if (percentage >= 75) return "GOOD";
+    if (percentage >= 50) return "AVERAGE";
+
+    return "NEEDS IMPROVEMENT";
+}
+
+/* =========================================
    GAME STATE
 ========================================= */
 
@@ -150,6 +750,15 @@ function createGameState(level) {
         safeDeliveries: 0,
 
         score: 0,
+
+        scoreBreakdown: {
+            deliveryPoints: 0,
+            onTimeBonuses: 0,
+            delayPenalties: 0,
+            collisionFreeBonus: 0
+        },
+
+        collisionFreeBonusAwarded: false,
         selectedTrainId: null,
 
         paused: false,
@@ -178,7 +787,6 @@ function getTrafficSettings() {
         };
     }
 
-    // Level 2 traffic increases in stages as time passes.
     const elapsed = currentSettings().time - game.countdown;
 
     if (elapsed < 90) {
@@ -230,8 +838,6 @@ function createNetwork(level) {
 }
 
 function applyShiftingGeometry() {
-    // The geometry changes between two safe track layouts.
-    // Both layouts retain the core route connections.
     if (game.alternateGeometry) {
         edges.push(["J2", "J4"]);
     } else {
@@ -374,7 +980,6 @@ function assignDestination(train, destination) {
 
     const distance = calculatePathDistance(path);
 
-    // Schedule is based on expected travel time plus a small buffer.
     train.scheduledArrival =
         game.elapsedTime + distance / train.speed + 12;
 
@@ -399,7 +1004,6 @@ function calculatePathDistance(path) {
 
     return distance;
 }
-
 /* =========================================
    JUNCTION AND SIGNAL MANAGEMENT
 ========================================= */
@@ -599,7 +1203,6 @@ function moveTrain(train, deltaTime) {
     if (!nextNodeId || !nodes[nextNodeId]) return;
 
     if (!edgeExists(train.path[train.pathIndex], nextNodeId)) {
-        // Do not move along a route that no longer exists.
         train.moving = false;
         train.waiting = true;
         train.path = [];
@@ -703,14 +1306,36 @@ function deliverTrain(train) {
     );
 
     train.delaySeconds = lateBy;
-
     game.delivered++;
-
-    const onTimeBonus = lateBy <= 0 ? 50 : 0;
-    const delayPenalty = Math.floor(lateBy * 2);
-
-    game.score += Math.max(25, 100 + onTimeBonus - delayPenalty);
     game.safeDeliveries++;
+
+    // Every successful delivery receives the same base reward.
+    const deliveryPoints = 100;
+    addScore(deliveryPoints, "deliveryPoints");
+
+    let rewardMessage = `+${deliveryPoints} delivery`;
+
+    if (lateBy <= 0.01) {
+        const onTimeBonus = 50;
+        addScore(onTimeBonus, "onTimeBonuses");
+        rewardMessage += `, +${onTimeBonus} on-time bonus`;
+    } else {
+        // Five points are deducted for each complete five seconds late.
+        // The penalty is capped at 75 points for one delivery.
+        const delayPenalty = Math.min(
+            75,
+            Math.floor(lateBy / 5) * 5
+        );
+
+        if (delayPenalty > 0) {
+            game.score = Math.max(0, game.score - delayPenalty);
+            game.scoreBreakdown.delayPenalties += delayPenalty;
+            syncCurrentLevelScore();
+            rewardMessage += `, -${delayPenalty} delay penalty`;
+        } else {
+            rewardMessage += `, ${Math.ceil(lateBy)}s late (no penalty yet)`;
+        }
+    }
 
     if (lateBy > 0 && !train.delayCounted) {
         game.delayedCount++;
@@ -718,7 +1343,7 @@ function deliverTrain(train) {
     }
 
     game.message =
-        `Train ${train.id} delivered to ${nodes[train.destination].name}!`;
+        `Train ${train.id} delivered! ${rewardMessage}.`;
 
     if (game.delivered >= currentSettings().requiredDeliveries) {
         completeLevel();
@@ -895,6 +1520,7 @@ function failLevel() {
 
     game.countdown = 0;
     game.gameOver = true;
+    syncCurrentLevelScore();
 
     trains.forEach(train => {
         train.moving = false;
@@ -917,7 +1543,6 @@ function failLevel() {
 
     updateHUD();
 }
-
 /* =========================================
    COLLISION DETECTION
 ========================================= */
@@ -981,6 +1606,7 @@ function triggerGameOver(message) {
 
     game.gameOver = true;
     game.collisionEvents++;
+    syncCurrentLevelScore();
     game.message = message;
 
     trains.forEach(train => {
@@ -1008,6 +1634,18 @@ function completeLevel() {
 
     game.levelComplete = true;
 
+    // One-time level bonus for completing the objective without collisions.
+    if (
+        game.collisionEvents === 0 &&
+        !game.collisionFreeBonusAwarded
+    ) {
+        game.collisionFreeBonusAwarded = true;
+        addScore(200, "collisionFreeBonus");
+        game.message += " Collision-free completion bonus: +200 points.";
+    }
+
+    syncCurrentLevelScore();
+
     trains.forEach(train => {
         train.moving = false;
     });
@@ -1032,6 +1670,13 @@ function showResultScreen(title, message, victory) {
     document.getElementById("resultMessage").textContent = message;
 
     document.getElementById("finalScore").textContent = game.score;
+    setText("finalTotalScore", getTotalScore());
+    setText("finalDeliveryPoints", game.scoreBreakdown.deliveryPoints);
+    setText("finalOnTimeBonus", game.scoreBreakdown.onTimeBonuses);
+    setText("finalDelayPenalty", game.scoreBreakdown.delayPenalties);
+    setText("finalCollisionBonus", game.scoreBreakdown.collisionFreeBonus);
+    setText("finalRating", getPerformanceRating());
+
     document.getElementById("finalDeliveries").textContent = game.delivered;
     document.getElementById("finalRequired").textContent =
         currentSettings().requiredDeliveries;
@@ -1066,7 +1711,17 @@ function startLevel(level) {
     if (!LEVELS[level]) return;
     if (level === 2 && !levelOneUnlocked) return;
 
+    // Starting a fresh Level 1 run clears both level scores.
+    // Retrying Level 2 keeps the completed Level 1 score intact.
+    if (level === 1) {
+        scoreLedger.level1 = 0;
+        scoreLedger.level2 = 0;
+    } else {
+        scoreLedger.level2 = 0;
+    }
+
     game = createGameState(level);
+    syncCurrentLevelScore();
 
     createNetwork(level);
     createInitialTrains();
@@ -1511,6 +2166,10 @@ function updateHUD() {
     const settings = currentSettings();
 
     setText("scoreValue", game.score);
+    setText(
+        "scoreScopeValue",
+        `Level ${game.level}: ${game.score}  |  Total: ${getTotalScore()}`
+    );
     setText("timerValue", formatTime(game.countdown));
     setText("deliveredValue", game.delivered);
     setText("activeValue", getActiveTrainCount());
@@ -1618,6 +2277,7 @@ function getStatus() {
     if (game.gameOver) return "GAME OVER";
     if (game.levelComplete) return "LEVEL COMPLETE";
     if (game.paused) return "PAUSED";
+
     return "RUNNING";
 }
 
