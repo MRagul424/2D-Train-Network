@@ -1,0 +1,100 @@
+
+/* GLOBAL RESET */
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+/* BODY */
+
+body {
+    font-family: Arial, sans-serif;
+    background: #101820;
+    color: white;
+
+    min-height: 100vh;
+
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+/* GAME CONTAINER */
+
+.game-container {
+    width: 95%;
+    max-width: 1200px;
+    text-align: center;
+}
+
+/* HEADER */
+
+.game-header {
+    margin-bottom: 20px;
+}
+
+.game-header h1 {
+    font-size: 30px;
+    color: #f5b942;
+    margin-bottom: 8px;
+}
+
+.game-header p {
+    font-size: 14px;
+    color: #b8c7d9;
+}
+
+/* GAME AREA */
+
+.game-area {
+    width: 100%;
+    background: #1c2935;
+    border: 3px solid #40566b;
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+/* CANVAS */
+
+canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: #263746;
+}
+
+/* FOOTER */
+
+.game-footer {
+    margin-top: 15px;
+    color: #9eafbf;
+    font-size: 13px;
+}
+
+/* RESPONSIVE DESIGN */
+
+@media (max-width: 768px) {
+
+    .game-header h1 {
+        font-size: 22px;
+    }
+
+    .game-container {
+        width: 98%;
+    }
+
+}
+
+@media (max-width: 480px) {
+
+    .game-header h1 {
+        font-size: 19px;
+    }
+
+    .game-header p {
+        font-size: 12px;
+    }
+
+}
