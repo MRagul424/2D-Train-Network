@@ -535,7 +535,10 @@ body.level-two .level2-control {
     }
 }
 
-/* PHASE 17 - VICTORY AND FAILURE STATES */
+
+/* =========================================
+   PHASE 17 - VICTORY AND FAILURE STATES
+========================================= */
 
 .result-victory {
     background: rgba(5, 24, 18, 0.90);
@@ -586,5 +589,44 @@ button:disabled {
     .result-card {
         max-height: 94vh;
         padding: 16px;
+    }
+}
+
+
+/* PHASE 18 - PAUSE STATE INDICATOR */
+body.game-paused::after {
+    content: "GAME PAUSED  |  Press P or Space to resume";
+    position: fixed;
+    left: 50%;
+    top: 16px;
+    transform: translateX(-50%);
+    z-index: 15;
+    padding: 12px 20px;
+    border: 1px solid #e5b64b;
+    border-radius: 8px;
+    background: rgba(35, 43, 55, 0.96);
+    color: #ffdc8b;
+    font-size: 13px;
+    font-weight: bold;
+    text-align: center;
+    box-shadow: 0 5px 20px rgba(0, 0, 0, 0.35);
+    pointer-events: none;
+}
+
+body.game-paused #pauseButton {
+    background: #218b55;
+}
+
+.keyboard-help {
+    align-self: center;
+    color: #aebbd0;
+    font-size: 11px;
+    margin-left: auto;
+}
+
+@media (max-width: 600px) {
+    .keyboard-help {
+        width: 100%;
+        margin: 3px 0 0;
     }
 }

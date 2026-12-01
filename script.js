@@ -2,7 +2,7 @@
 
 /* =========================================
    G0084 - TRAIN NETWORK
-   PHASE 17: WIN AND LOSE STATES
+   PHASE 16: SCORE AND REWARD SYSTEM
 ========================================= */
 
 const canvas = document.getElementById("gameCanvas");
@@ -125,12 +125,16 @@ let trains = [];
 
 let lastFrameTime = 0;
 let animationId = null;
+let loopStarted = false;
 let levelOneUnlocked = false;
+let lastTimerWarning = "";
 
 /* =========================================
    PHASE 16 - PERSISTENT SCORE LEDGER
 ========================================= */
 
+// Each level has its own score. The total is always calculated from both
+// level scores, preventing duplicate rewards when a level is retried.
 let scoreLedger = {
     level1: 0,
     level2: 0
@@ -153,14 +157,11 @@ function syncCurrentLevelScore() {
 function addScore(points, category) {
     const safePoints = Math.trunc(points);
 
-    if (category === "delayPenalties") {
-        const penalty = Math.max(0, safePoints);
+    game.score = Math.max(0, game.score + safePoints);
+    game.scoreBreakdown[category] += Math.max(0, safePoints);
 
-        game.score = Math.max(0, game.score - penalty);
-        game.scoreBreakdown.delayPenalties += penalty;
-    } else {
-        game.score += Math.max(0, safePoints);
-        game.scoreBreakdown[category] += Math.max(0, safePoints);
+    if (category === "delayPenalties") {
+        game.scoreBreakdown.delayPenalties += Math.max(0, -safePoints);
     }
 
     syncCurrentLevelScore();
@@ -184,7 +185,6 @@ function getPerformanceRating() {
 
     if (percentage >= 75) return "GOOD";
     if (percentage >= 50) return "AVERAGE";
-
     return "NEEDS IMPROVEMENT";
 }
 
@@ -223,7 +223,9 @@ function createGameState(level) {
         paused: false,
         gameOver: false,
         levelComplete: false,
-        terminalState: null,
+        terminalState: "playing",
+        terminalReason: "",
+        finishedAt: null,
 
         message: "Select a train and assign its destination.",
 
@@ -239,27 +241,24 @@ function currentSettings() {
     return LEVELS[game.level];
 }
 
-/* =========================================
-   PHASE 17 - TERMINAL STATE HELPERS
-========================================= */
-
 function isTerminalState() {
-    return game.gameOver || game.levelComplete;
+    return game.terminalState === "victory" ||
+        game.terminalState === "failure" ||
+        game.gameOver ||
+        game.levelComplete;
 }
 
 function setGameplayControlsDisabled(disabled) {
-    document.querySelectorAll(
-        "[data-signal], [data-route]"
-    ).forEach(button => {
+    document.querySelectorAll("[data-signal], [data-route]").forEach(button => {
         button.disabled = disabled;
     });
 
-    canvas.style.pointerEvents = disabled ? "none" : "auto";
-
     const pauseButton = document.getElementById("pauseButton");
-    pauseButton.disabled = disabled;
+    if (pauseButton) pauseButton.disabled = disabled;
 
-    document.getElementById("retryButton").disabled = false;
+    // Retry buttons intentionally remain enabled in terminal screens.
+    const retryButton = document.getElementById("retryButton");
+    if (retryButton) retryButton.disabled = false;
 }
 
 function getTrafficSettings() {
@@ -270,6 +269,7 @@ function getTrafficSettings() {
         };
     }
 
+    // Level 2 traffic increases in stages as time passes.
     const elapsed = currentSettings().time - game.countdown;
 
     if (elapsed < 90) {
@@ -321,6 +321,8 @@ function createNetwork(level) {
 }
 
 function applyShiftingGeometry() {
+    // The geometry changes between two safe track layouts.
+    // Both layouts retain the core route connections.
     if (game.alternateGeometry) {
         edges.push(["J2", "J4"]);
     } else {
@@ -436,8 +438,6 @@ function getActiveTrainCount() {
 ========================================= */
 
 function assignDestination(train, destination) {
-    if (isTerminalState() || game.paused) return;
-
     if (!train || !train.waiting || train.moving) {
         game.message = "Select a train that is waiting at its station.";
         return;
@@ -465,6 +465,7 @@ function assignDestination(train, destination) {
 
     const distance = calculatePathDistance(path);
 
+    // Schedule is based on expected travel time plus a small buffer.
     train.scheduledArrival =
         game.elapsedTime + distance / train.speed + 12;
 
@@ -489,6 +490,7 @@ function calculatePathDistance(path) {
 
     return distance;
 }
+
 /* =========================================
    JUNCTION AND SIGNAL MANAGEMENT
 ========================================= */
@@ -584,7 +586,7 @@ function releaseJunction(train) {
 }
 
 function cycleSignal(junctionId) {
-    if (isTerminalState() || game.paused) return;
+    if (game.paused || game.gameOver || game.levelComplete) return;
 
     const junction = junctions[junctionId];
     if (!junction) return;
@@ -611,7 +613,7 @@ function cycleSignal(junctionId) {
 }
 
 function changeJunctionRoute(junctionId) {
-    if (isTerminalState() || game.paused) return;
+    if (game.paused || game.gameOver || game.levelComplete) return;
 
     const junction = junctions[junctionId];
     if (!junction) return;
@@ -674,10 +676,11 @@ function hasTrainAhead(train, nextNode) {
 
 function moveTrain(train, deltaTime) {
     if (
-        isTerminalState() ||
         !train.moving ||
         train.delivered ||
-        train.collision
+        train.collision ||
+        game.gameOver ||
+        game.levelComplete
     ) {
         return;
     }
@@ -687,6 +690,7 @@ function moveTrain(train, deltaTime) {
     if (!nextNodeId || !nodes[nextNodeId]) return;
 
     if (!edgeExists(train.path[train.pathIndex], nextNodeId)) {
+        // Do not move along a route that no longer exists.
         train.moving = false;
         train.waiting = true;
         train.path = [];
@@ -778,8 +782,6 @@ function moveTrain(train, deltaTime) {
 ========================================= */
 
 function deliverTrain(train) {
-    if (isTerminalState() || train.delivered) return;
-
     train.moving = false;
     train.delivered = true;
     train.actualArrival = game.elapsedTime;
@@ -814,7 +816,9 @@ function deliverTrain(train) {
         );
 
         if (delayPenalty > 0) {
-            addScore(delayPenalty, "delayPenalties");
+            game.score = Math.max(0, game.score - delayPenalty);
+            game.scoreBreakdown.delayPenalties += delayPenalty;
+            syncCurrentLevelScore();
             rewardMessage += `, -${delayPenalty} delay penalty`;
         } else {
             rewardMessage += `, ${Math.ceil(lateBy)}s late (no penalty yet)`;
@@ -866,8 +870,6 @@ function updateTrainDelays() {
 ========================================= */
 
 function spawnTrain() {
-    if (isTerminalState()) return;
-
     const traffic = getTrafficSettings();
 
     if (getActiveTrainCount() >= traffic.maxTrains) return;
@@ -904,7 +906,7 @@ function spawnTrain() {
 ========================================= */
 
 function updateShiftingGeometry(deltaTime) {
-    if (game.level !== 2 || isTerminalState()) return;
+    if (game.level !== 2) return;
 
     game.geometryTimer -= deltaTime;
 
@@ -955,7 +957,8 @@ function updateCountdown(deltaTime) {
     if (
         game.level !== 2 ||
         game.paused ||
-        isTerminalState()
+        game.gameOver ||
+        game.levelComplete
     ) {
         return;
     }
@@ -995,6 +998,10 @@ function updateCountdown(deltaTime) {
     }
 }
 
+/* =========================================
+   FAILURE HANDLING
+========================================= */
+
 function failLevel() {
     if (isTerminalState()) return;
 
@@ -1004,12 +1011,11 @@ function failLevel() {
     }
 
     game.countdown = 0;
+    const message =
+        `Time expired. You delivered ${game.delivered} of ` +
+        `${currentSettings().requiredDeliveries} required trains.`;
 
-    finishGame(
-        "FAILURE",
-        "TIME CHALLENGE FAILED",
-        `You delivered ${game.delivered} of ${currentSettings().requiredDeliveries} required trains.`
-    );
+    finishGame("failure", "TIME CHALLENGE FAILED", message);
 }
 
 /* =========================================
@@ -1046,8 +1052,6 @@ function boxesOverlap(a, b) {
 }
 
 function checkActualCollisions() {
-    if (isTerminalState()) return;
-
     const activeTrains = trains.filter(train =>
         !train.delivered && !train.collision
     );
@@ -1076,33 +1080,28 @@ function triggerGameOver(message) {
     if (isTerminalState()) return;
 
     game.collisionEvents++;
-
-    finishGame(
-        "FAILURE",
-        "GAME OVER",
-        message
-    );
+    finishGame("failure", "GAME OVER", message);
 }
+
 /* =========================================
-   PHASE 17 - WIN AND LOSE STATE MANAGEMENT
+   LEVEL COMPLETION
 ========================================= */
 
 function completeLevel() {
     if (isTerminalState()) return;
 
-    if (game.delivered < currentSettings().requiredDeliveries) {
-        return;
-    }
+    const required = currentSettings().requiredDeliveries;
 
-    // Level 2 also requires the countdown challenge to be completed.
+    // Victory is only possible after every delivery objective is met.
+    if (game.delivered < required) return;
+
+    // Level 2 is the timed challenge. It must be completed before zero.
     if (game.level === 2 && game.countdown <= 0) {
         failLevel();
         return;
     }
 
-    game.levelComplete = true;
-
-    // Award the collision-free completion bonus once.
+    // One-time bonus for completing the level without a collision.
     if (
         game.collisionEvents === 0 &&
         !game.collisionFreeBonusAwarded
@@ -1111,138 +1110,84 @@ function completeLevel() {
         addScore(200, "collisionFreeBonus");
     }
 
-    game.message =
-        `Level ${game.level} completed successfully!`;
+    const message = game.level === 1
+        ? "All Level 1 delivery objectives completed. Level 2 is now unlocked."
+        : "All Level 2 objectives completed before the countdown expired. You finished the game!";
 
-    finishGame(
-        "VICTORY",
-        `LEVEL ${game.level} COMPLETE!`,
-        game.message
-    );
+    finishGame("victory", `LEVEL ${game.level} COMPLETE!`, message);
 }
 
-/*
-    This is the single function that ends gameplay.
+/* =========================================
+   CENTRAL TERMINAL-STATE HANDLER
+========================================= */
 
-    It freezes all active trains, releases junctions,
-    disables gameplay controls, and displays the result.
-*/
 function finishGame(outcome, title, message) {
-    if (isTerminalState() && game.terminalState !== null) {
-        return;
-    }
+    if (isTerminalState()) return;
 
     game.terminalState = outcome;
-    game.gameOver = outcome === "FAILURE";
-    game.levelComplete = outcome === "VICTORY";
+    game.terminalReason = message;
+    game.finishedAt = game.elapsedTime;
+    game.gameOver = outcome === "failure";
+    game.levelComplete = outcome === "victory";
     game.paused = false;
     game.message = message;
 
-    // Stop every train.
+    // Freeze every train and release any junction reservations.
     trains.forEach(train => {
         train.moving = false;
-        train.waiting = true;
         train.waitingAtSignal = false;
         releaseJunction(train);
     });
 
-    // Clear all junction reservations.
     Object.values(junctions).forEach(junction => {
         junction.reservedBy = null;
         junction.occupiedBy = null;
         junction.pendingRed = false;
     });
 
-    // Preserve the score earned in this level.
     syncCurrentLevelScore();
-
-    // Disable gameplay controls.
     setGameplayControlsDisabled(true);
+    document.getElementById("pauseButton").textContent = "Pause";
 
-    // Show final result and statistics.
-    showResultScreen(
-        title,
-        message,
-        outcome === "VICTORY"
-    );
+    document.body.classList.remove("game-paused");
 
+    showResultScreen(title, message, outcome === "victory");
     updateHUD();
+    draw();
 }
-
-/* =========================================
-   FINAL RESULT SCREEN
-========================================= */
 
 function showResultScreen(title, message, victory) {
     const overlay = document.getElementById("resultOverlay");
-    const resultCard = overlay.querySelector(".result-card");
+    const card = overlay.querySelector(".result-card");
 
-    overlay.classList.remove(
-        "result-victory",
-        "result-failure"
-    );
+    overlay.classList.remove("result-victory", "result-failure");
+    overlay.classList.add(victory ? "result-victory" : "result-failure");
+    card.classList.remove("result-victory-card", "result-failure-card");
+    card.classList.add(victory ? "result-victory-card" : "result-failure-card");
 
-    resultCard.classList.remove(
-        "result-victory-card",
-        "result-failure-card"
-    );
+    document.getElementById("resultTitle").textContent = title;
+    document.getElementById("resultMessage").textContent = message;
 
-    if (victory) {
-        overlay.classList.add("result-victory");
-        resultCard.classList.add("result-victory-card");
-    } else {
-        overlay.classList.add("result-failure");
-        resultCard.classList.add("result-failure-card");
-    }
-
-    setText("resultTitle", title);
-    setText("resultMessage", message);
-
-    setText(
-        "finalOutcome",
-        victory ? "VICTORY" : "GAME OVER"
-    );
-
+    setText("finalOutcome", victory ? "VICTORY" : "GAME OVER");
     setText("finalScore", game.score);
     setText("finalTotalScore", getTotalScore());
-
-    setText(
-        "finalDeliveryPoints",
-        game.scoreBreakdown.deliveryPoints
-    );
-
-    setText(
-        "finalOnTimeBonus",
-        game.scoreBreakdown.onTimeBonuses
-    );
-
-    setText(
-        "finalDelayPenalty",
-        game.scoreBreakdown.delayPenalties
-    );
-
-    setText(
-        "finalCollisionBonus",
-        game.scoreBreakdown.collisionFreeBonus
-    );
-
+    setText("finalDeliveryPoints", game.scoreBreakdown.deliveryPoints);
+    setText("finalOnTimeBonus", game.scoreBreakdown.onTimeBonuses);
+    setText("finalDelayPenalty", game.scoreBreakdown.delayPenalties);
+    setText("finalCollisionBonus", game.scoreBreakdown.collisionFreeBonus);
     setText("finalRating", getPerformanceRating());
     setText("finalDeliveries", game.delivered);
-
-    setText(
-        "finalRequired",
-        currentSettings().requiredDeliveries
-    );
-
+    setText("finalRequired", currentSettings().requiredDeliveries);
     setText("finalDelayed", game.delayedCount);
     setText("finalCollisions", game.collisionEvents);
     setText("finalTime", formatTime(game.countdown));
-    setText("finalElapsed", formatTime(game.elapsedTime));
+    setText("finalElapsed", formatTime(game.finishedAt ?? game.elapsedTime));
     setText("finalActive", getActiveTrainCount());
 
     const nextButton = document.getElementById("nextLevelButton");
 
     if (victory && game.level === 1) {
+        levelOneUnlocked = true;
         nextButton.textContent = "Proceed to Level 2";
         nextButton.disabled = false;
         nextButton.style.display = "inline-block";
@@ -1251,6 +1196,7 @@ function showResultScreen(title, message, victory) {
         nextButton.disabled = true;
         nextButton.style.display = "inline-block";
     } else {
+        nextButton.disabled = true;
         nextButton.style.display = "none";
     }
 
@@ -1263,13 +1209,10 @@ function showResultScreen(title, message, victory) {
 
 function startLevel(level) {
     if (!LEVELS[level]) return;
+    if (level === 2 && !levelOneUnlocked) return;
 
-    if (level === 2 && !levelOneUnlocked) {
-        return;
-    }
-
-    // A fresh Level 1 run resets both level scores.
-    // Level 2 retry preserves the completed Level 1 score.
+    // Starting a fresh Level 1 run clears both level scores.
+    // Retrying Level 2 keeps the completed Level 1 score intact.
     if (level === 1) {
         scoreLedger.level1 = 0;
         scoreLedger.level2 = 0;
@@ -1279,14 +1222,19 @@ function startLevel(level) {
 
     game = createGameState(level);
     syncCurrentLevelScore();
+    lastFrameTime = 0;
 
     createNetwork(level);
     createInitialTrains();
 
+    lastTimerWarning = "";
+
     document.body.classList.toggle("level-two", level === 2);
 
     document.getElementById("resultOverlay").classList.add("hidden");
+    document.getElementById("resultOverlay").classList.remove("result-victory", "result-failure");
     document.getElementById("timerWarning").classList.add("hidden");
+    setGameplayControlsDisabled(false);
 
     document.getElementById("levelBadge").textContent =
         `LEVEL ${level}`;
@@ -1320,8 +1268,7 @@ function startLevel(level) {
             : "Track change: Not active";
 
     document.getElementById("pauseButton").textContent = "Pause";
-
-    setGameplayControlsDisabled(false);
+    document.body.classList.remove("game-paused");
 
     updateHUD();
     draw();
@@ -1332,11 +1279,7 @@ function startLevel(level) {
 ========================================= */
 
 function update(deltaTime) {
-    // A terminal state must never update the game.
-    if (
-        game.paused ||
-        isTerminalState()
-    ) {
+    if (game.paused || isTerminalState()) {
         return;
     }
 
@@ -1344,8 +1287,7 @@ function update(deltaTime) {
 
     updateCountdown(deltaTime);
 
-    // Countdown may have ended the game.
-    if (isTerminalState()) return;
+    if (game.gameOver || game.levelComplete) return;
 
     const traffic = getTrafficSettings();
 
@@ -1361,18 +1303,13 @@ function update(deltaTime) {
     for (const train of trains) {
         moveTrain(train, deltaTime);
 
-        // A collision or victory may occur during train movement.
-        if (isTerminalState()) {
+        if (game.gameOver || game.levelComplete) {
             break;
         }
     }
 
-    if (isTerminalState()) return;
-
     updateTrainDelays();
     checkActualCollisions();
-
-    if (isTerminalState()) return;
 
     trains = trains.filter(train =>
         !train.delivered ||
@@ -1381,7 +1318,6 @@ function update(deltaTime) {
 
     updateHUD();
 }
-
 /* =========================================
    DRAW BACKGROUND
 ========================================= */
@@ -1665,6 +1601,7 @@ function draw() {
 
     drawMessage();
 }
+
 /* =========================================
    HUD AND TIMER DISPLAY
 ========================================= */
@@ -1698,7 +1635,7 @@ function updateTimerWarning() {
     warningElement.classList.remove("critical");
     timerCard.classList.remove("warning", "critical");
 
-    if (game.level !== 2 || isTerminalState()) {
+    if (game.level !== 2 || game.levelComplete || game.gameOver) {
         return;
     }
 
@@ -1728,12 +1665,10 @@ function updateHUD() {
     const settings = currentSettings();
 
     setText("scoreValue", game.score);
-
     setText(
         "scoreScopeValue",
-        `Level ${game.level}: ${game.score} | Total: ${getTotalScore()}`
+        `Level ${game.level}: ${game.score}  |  Total: ${getTotalScore()}`
     );
-
     setText("timerValue", formatTime(game.countdown));
     setText("deliveredValue", game.delivered);
     setText("activeValue", getActiveTrainCount());
@@ -1835,18 +1770,13 @@ function updateHUD() {
     );
 
     updateTimerWarning();
-
-    // Keep terminal controls disabled after every HUD refresh.
-    if (isTerminalState()) {
-        setGameplayControlsDisabled(true);
-    }
+    setGameplayControlsDisabled(isTerminalState());
 }
 
 function getStatus() {
-    if (game.terminalState === "VICTORY") return "VICTORY";
-    if (game.terminalState === "FAILURE") return "GAME OVER";
+    if (game.gameOver) return "GAME OVER";
+    if (game.levelComplete) return "LEVEL COMPLETE";
     if (game.paused) return "PAUSED";
-
     return "RUNNING";
 }
 
@@ -1886,7 +1816,13 @@ function selectStationAt(position) {
 }
 
 canvas.addEventListener("click", event => {
-    if (isTerminalState() || game.paused) return;
+    if (
+        game.paused ||
+        game.gameOver ||
+        game.levelComplete
+    ) {
+        return;
+    }
 
     const position = getCanvasPosition(event);
     const clickedTrain = selectTrainAt(position);
@@ -1935,7 +1871,11 @@ document.querySelectorAll("[data-route]").forEach(button => {
     });
 });
 
-document.getElementById("pauseButton").addEventListener("click", () => {
+/* =========================================
+   PHASE 18 - PAUSE AND RESTART SYSTEM
+========================================= */
+
+function togglePause() {
     if (isTerminalState()) return;
 
     game.paused = !game.paused;
@@ -1943,19 +1883,53 @@ document.getElementById("pauseButton").addEventListener("click", () => {
     document.getElementById("pauseButton").textContent =
         game.paused ? "Resume" : "Pause";
 
+    document.body.classList.toggle("game-paused", game.paused);
+
     game.message = game.paused
-        ? "Game paused. Countdown is paused too."
-        : "Game resumed. Countdown continues.";
+        ? "Game paused. Trains, timers, and spawning are frozen."
+        : "Game resumed. Continue managing your trains.";
+
+    // Reset the frame timestamp so resuming never applies paused time
+    // as one large movement or countdown update.
+    lastFrameTime = 0;
 
     updateHUD();
-});
+    draw();
+}
 
-document.getElementById("retryButton").addEventListener("click", () => {
-    startLevel(game.level);
-});
+function restartCurrentLevel() {
+    if (!game) return;
 
-document.getElementById("retryResultButton").addEventListener("click", () => {
+    // startLevel rebuilds the level state and keeps the single game loop alive.
     startLevel(game.level);
+}
+
+document.getElementById("pauseButton").addEventListener("click", togglePause);
+
+document.getElementById("retryButton").addEventListener("click", restartCurrentLevel);
+
+document.getElementById("retryResultButton").addEventListener("click", restartCurrentLevel);
+
+// Keyboard shortcuts: P or Space = pause/resume, R = restart current level.
+document.addEventListener("keydown", event => {
+    const target = event.target;
+    const isTyping = target && (
+        target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.isContentEditable
+    );
+
+    if (isTyping || event.repeat || !game) return;
+
+    const key = event.key.toLowerCase();
+
+    if (key === "p" || key === " ") {
+        event.preventDefault();
+        togglePause();
+    } else if (key === "r") {
+        event.preventDefault();
+        restartCurrentLevel();
+    }
 });
 
 document.getElementById("nextLevelButton").addEventListener("click", () => {
@@ -1966,10 +1940,13 @@ document.getElementById("nextLevelButton").addEventListener("click", () => {
 });
 
 /* =========================================
-   GAME LOOP
+   PHASE 18 - SINGLE GAME LOOP
 ========================================= */
 
 function gameLoop(timestamp) {
+    // The callback owns the only active animation-frame request.
+    animationId = null;
+
     if (!lastFrameTime) {
         lastFrameTime = timestamp;
     }
@@ -1981,13 +1958,31 @@ function gameLoop(timestamp) {
 
     lastFrameTime = timestamp;
 
-    // update() immediately returns after a terminal state.
     update(deltaTime);
-
-    // Continue drawing the frozen final game scene.
     draw();
 
+    // Schedule exactly one next frame while the loop is running.
+    if (loopStarted && animationId === null) {
+        animationId = requestAnimationFrame(gameLoop);
+    }
+}
+
+function startGameLoop() {
+    // Prevent accidental duplicate animation loops.
+    if (loopStarted) return;
+
+    loopStarted = true;
+    lastFrameTime = 0;
     animationId = requestAnimationFrame(gameLoop);
+}
+
+function stopGameLoop() {
+    loopStarted = false;
+
+    if (animationId !== null) {
+        cancelAnimationFrame(animationId);
+        animationId = null;
+    }
 }
 
 /* =========================================
@@ -1995,14 +1990,10 @@ function gameLoop(timestamp) {
 ========================================= */
 
 function initializeGame() {
+    // Initialization is safe to call more than once.
+    stopGameLoop();
     startLevel(1);
-
-    if (animationId !== null) {
-        cancelAnimationFrame(animationId);
-    }
-
-    lastFrameTime = 0;
-    animationId = requestAnimationFrame(gameLoop);
+    startGameLoop();
 }
 
 initializeGame();
