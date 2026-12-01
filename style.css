@@ -47,6 +47,8 @@ body {
     margin: 20px auto;
 }
 
+/* HUD */
+
 .hud {
     display: grid;
     grid-template-columns: repeat(6, 1fr);
@@ -108,6 +110,66 @@ body {
     color: #ff7777;
 }
 
+/* PHASE 19: AUDIO SETTINGS */
+
+.audio-panel {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 0 0 15px;
+    padding: 12px 15px;
+    background: #1c2b40;
+    border: 1px solid #344a65;
+    border-radius: 9px;
+}
+
+.audio-title {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-right: auto;
+}
+
+.audio-title strong {
+    color: #65c7ff;
+    font-size: 13px;
+}
+
+.audio-title span {
+    color: #aebbd0;
+    font-size: 10px;
+}
+
+.audio-panel label {
+    color: #c5d0df;
+    font-size: 12px;
+}
+
+.audio-panel input[type="range"] {
+    width: 130px;
+    accent-color: #65c7ff;
+    cursor: pointer;
+}
+
+.audio-panel output {
+    min-width: 35px;
+    color: #75e6a2;
+    font-size: 12px;
+}
+
+#muteButton {
+    background: #286b83;
+    padding: 8px 12px;
+    font-size: 11px;
+}
+
+#muteButton.muted {
+    background: #9b4141;
+}
+
+/* TIMER WARNING */
+
 .timer-warning {
     padding: 13px 16px;
     margin-bottom: 14px;
@@ -130,9 +192,16 @@ body {
 }
 
 @keyframes warningPulse {
-    from { opacity: 0.75; }
-    to { opacity: 1; }
+    from {
+        opacity: 0.75;
+    }
+
+    to {
+        opacity: 1;
+    }
 }
+
+/* PROGRESS */
 
 .progress-panel {
     display: flex;
@@ -171,6 +240,8 @@ body {
     white-space: nowrap;
 }
 
+/* INSTRUCTIONS */
+
 .instructions {
     background: #1b293b;
     border-left: 5px solid #55c58b;
@@ -195,6 +266,8 @@ body {
     color: #f5c75e;
     margin-top: 8px;
 }
+
+/* GAME LAYOUT */
 
 .game-layout {
     display: grid;
@@ -225,6 +298,8 @@ body {
     margin-top: 10px;
 }
 
+/* BUTTONS */
+
 button {
     border: none;
     border-radius: 6px;
@@ -249,6 +324,8 @@ button:disabled {
 #retryResultButton {
     background: #b76a30;
 }
+
+/* CONTROL PANEL */
 
 .control-panel {
     background: #1c2b40;
@@ -324,6 +401,8 @@ button:disabled {
     padding: 12px;
 }
 
+/* STATUS */
+
 .status-running {
     color: #70e3a0 !important;
     font-weight: bold;
@@ -343,6 +422,8 @@ button:disabled {
     color: #70e3a0 !important;
     font-weight: bold;
 }
+
+/* BOTTOM LEVEL PANEL */
 
 .bottom-panel {
     display: grid;
@@ -368,6 +449,8 @@ button:disabled {
     color: #70e3a0;
     font-size: 12px;
 }
+
+/* RESULT OVERLAY */
 
 .overlay {
     position: fixed;
@@ -460,6 +543,8 @@ button:disabled {
     gap: 10px;
 }
 
+/* LEVEL 2 CONTROLS */
+
 .level2-control {
     display: none;
 }
@@ -467,6 +552,98 @@ button:disabled {
 body.level-two .level2-control {
     display: flex;
 }
+
+/* =========================================
+   PHASE 19 - VISUAL EFFECTS
+========================================= */
+
+/* Smooth signal-state transitions */
+
+.signal-button {
+    transition:
+        background-color 0.2s ease,
+        box-shadow 0.2s ease,
+        transform 0.2s ease;
+}
+
+.signal-red {
+    box-shadow: 0 0 0 2px rgba(239, 75, 75, 0.12);
+}
+
+.signal-yellow {
+    box-shadow: 0 0 12px rgba(245, 199, 94, 0.38);
+}
+
+.signal-green {
+    box-shadow: 0 0 12px rgba(75, 214, 138, 0.3);
+}
+
+.signal-flash {
+    animation: signalFlash 0.55s ease-in-out 2;
+}
+
+@keyframes signalFlash {
+    50% {
+        transform: scale(1.06);
+        filter: brightness(1.5);
+    }
+}
+
+/* Delayed train warning */
+
+.delay-alert {
+    color: #ff9b68 !important;
+    font-weight: bold;
+    animation: delayBlink 1s ease-in-out infinite alternate;
+}
+
+@keyframes delayBlink {
+    to {
+        opacity: 0.55;
+    }
+}
+
+/* Victory and failure transitions */
+
+#resultOverlay {
+    opacity: 0;
+    transition: opacity 0.35s ease;
+}
+
+#resultOverlay:not(.hidden) {
+    opacity: 1;
+}
+
+.result-card {
+    transform: translateY(18px) scale(0.97);
+    transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+#resultOverlay:not(.hidden) .result-card {
+    transform: translateY(0) scale(1);
+}
+
+.result-victory .result-card {
+    box-shadow: 0 0 35px rgba(77, 220, 145, 0.2);
+}
+
+.result-failure .result-card {
+    box-shadow: 0 0 35px rgba(239, 75, 75, 0.2);
+}
+
+/* Respect reduced-motion preferences */
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* RESPONSIVE */
 
 @media (max-width: 1100px) {
     .hud {
@@ -518,115 +695,16 @@ body.level-two .level2-control {
         display: block;
     }
 
-    .control-section {
-        margin-top: 13px;
+    .audio-panel {
+        gap: 9px;
     }
 
-    .bottom-panel {
-        grid-template-columns: 1fr;
-    }
-
-    .result-card {
-        padding: 18px;
-    }
-
-    .result-stats p {
-        font-size: 11px;
-    }
-}
-
-
-/* =========================================
-   PHASE 17 - VICTORY AND FAILURE STATES
-========================================= */
-
-.result-victory {
-    background: rgba(5, 24, 18, 0.90);
-}
-
-.result-failure {
-    background: rgba(35, 8, 12, 0.92);
-}
-
-.result-victory-card {
-    border: 2px solid #4bd68a;
-    box-shadow: 0 0 35px rgba(75, 214, 138, 0.18);
-}
-
-.result-failure-card {
-    border: 2px solid #e04c4c;
-    box-shadow: 0 0 35px rgba(224, 76, 76, 0.18);
-}
-
-.result-victory-card h2 {
-    color: #75e6a2;
-}
-
-.result-failure-card h2 {
-    color: #ff7777;
-}
-
-.result-failure-card .rating-panel {
-    background: #3b2025;
-    border-color: #a8444b;
-}
-
-.result-failure-card .rating-panel strong {
-    color: #ff9999;
-}
-
-button:disabled {
-    filter: grayscale(0.45);
-    opacity: 0.45;
-    cursor: not-allowed;
-}
-
-#nextLevelButton {
-    background: #218b55;
-}
-
-@media (max-width: 600px) {
-    .result-card {
-        max-height: 94vh;
-        padding: 16px;
-    }
-}
-
-
-/* PHASE 18 - PAUSE STATE INDICATOR */
-body.game-paused::after {
-    content: "GAME PAUSED  |  Press P or Space to resume";
-    position: fixed;
-    left: 50%;
-    top: 16px;
-    transform: translateX(-50%);
-    z-index: 15;
-    padding: 12px 20px;
-    border: 1px solid #e5b64b;
-    border-radius: 8px;
-    background: rgba(35, 43, 55, 0.96);
-    color: #ffdc8b;
-    font-size: 13px;
-    font-weight: bold;
-    text-align: center;
-    box-shadow: 0 5px 20px rgba(0, 0, 0, 0.35);
-    pointer-events: none;
-}
-
-body.game-paused #pauseButton {
-    background: #218b55;
-}
-
-.keyboard-help {
-    align-self: center;
-    color: #aebbd0;
-    font-size: 11px;
-    margin-left: auto;
-}
-
-@media (max-width: 600px) {
-    .keyboard-help {
+    .audio-title {
         width: 100%;
-        margin: 3px 0 0;
+    }
+
+    .audio-panel input[type="range"] {
+        flex: 1;
+        min-width: 90px;
     }
 }
