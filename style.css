@@ -534,3 +534,57 @@ body.level-two .level2-control {
         font-size: 11px;
     }
 }
+
+/* PHASE 17 - VICTORY AND FAILURE STATES */
+
+.result-victory {
+    background: rgba(5, 24, 18, 0.90);
+}
+
+.result-failure {
+    background: rgba(35, 8, 12, 0.92);
+}
+
+.result-victory-card {
+    border: 2px solid #4bd68a;
+    box-shadow: 0 0 35px rgba(75, 214, 138, 0.18);
+}
+
+.result-failure-card {
+    border: 2px solid #e04c4c;
+    box-shadow: 0 0 35px rgba(224, 76, 76, 0.18);
+}
+
+.result-victory-card h2 {
+    color: #75e6a2;
+}
+
+.result-failure-card h2 {
+    color: #ff7777;
+}
+
+.result-failure-card .rating-panel {
+    background: #3b2025;
+    border-color: #a8444b;
+}
+
+.result-failure-card .rating-panel strong {
+    color: #ff9999;
+}
+
+button:disabled {
+    filter: grayscale(0.45);
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+#nextLevelButton {
+    background: #218b55;
+}
+
+@media (max-width: 600px) {
+    .result-card {
+        max-height: 94vh;
+        padding: 16px;
+    }
+}
