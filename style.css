@@ -382,3 +382,112 @@ footer {
         flex-direction: column;
     }
 }
+
+/* =========================================
+   PHASE 11 - BEGINNER RAILWAY ROOM
+========================================= */
+
+.beginner-guide {
+    background: #1b293b;
+    border: 1px solid #3c6380;
+    border-left: 5px solid #55c58b;
+    border-radius: 10px;
+    padding: 18px;
+    margin-bottom: 18px;
+}
+
+.beginner-guide-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.beginner-guide-heading h2 {
+    color: #62c6ff;
+    font-size: 19px;
+}
+
+.beginner-tag {
+    background: #174f3b;
+    color: #7af0b2;
+    padding: 7px 11px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: bold;
+}
+
+.beginner-description {
+    color: #bdcadd;
+    font-size: 13px;
+    line-height: 1.6;
+    margin: 12px 0;
+}
+
+.beginner-steps {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.beginner-step {
+    background: #142235;
+    border: 1px solid #344b63;
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.beginner-step strong {
+    color: #f5c75e;
+    font-size: 12px;
+}
+
+.beginner-step span {
+    color: #c5d0df;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.beginner-objective {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    background: #142f2a;
+    border: 1px solid #34785b;
+    border-radius: 8px;
+    padding: 12px;
+    margin-top: 13px;
+}
+
+.beginner-objective span {
+    color: #9bb9aa;
+    font-size: 11px;
+    font-weight: bold;
+}
+
+.beginner-objective strong {
+    color: #75e6a2;
+    font-size: 14px;
+}
+
+@media (max-width: 900px) {
+    .beginner-steps {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 500px) {
+    .beginner-steps {
+        grid-template-columns: 1fr;
+    }
+
+    .beginner-guide-heading h2 {
+        font-size: 16px;
+    }
+}
