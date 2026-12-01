@@ -1,21 +1,22 @@
 "use strict";
 
-// ==========================================
-// 1. CANVAS INITIALIZATION
-// ==========================================
+// =============================================
+// 1. CANVAS AND GAME CONFIGURATION
+// =============================================
 
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 
 if (!ctx) {
-    throw new Error("Canvas is not supported by this browser.");
+    throw new Error("HTML5 Canvas is not supported.");
 }
 
-const GAME_CONFIG = {
+const CONFIG = {
     width: 1200,
     height: 650,
-    spawnInterval: 8,
-    maxActiveTrains: 3
+    spawnInterval: 12,
+    maxActiveTrains: 5,
+    trainSpacing: 55
 };
 
 const game = {
@@ -23,312 +24,387 @@ const game = {
     deltaTime: 0,
     elapsedTime: 0,
     spawnTimer: 0,
-    nextTrainId: 4,
-    deliveredTrains: 0,
-    totalSpawned: 3,
-    activeTrainCount: 0,
-    running: true
+    nextTrainId: 1,
+    totalSpawned: 0,
+    delivered: 0,
+    activeCount: 0,
+    selectedTrainId: null,
+    message: "Select a train, then choose its destination."
 };
 
-// ==========================================
-// 2. RAILWAY NETWORK
-// ==========================================
+// =============================================
+// 2. RAILWAY STATIONS AND NETWORK NODES
+// =============================================
 
-const railway = {
-    horizontalTracks: [220, 450],
-    verticalTracks: [300, 600, 900],
+// Each node represents a valid point on the railway.
 
-    stations: [
-        { name: "North Station", x: 105, y: 145 },
-        { name: "Central Station", x: 475, y: 480 },
-        { name: "South Station", x: 1000, y: 145 }
-    ],
+const nodes = {
+    WEST:  { x: 100,  y: 220 },
+    J1:    { x: 900,  y: 220 },
+    EAST:  { x: 1120, y: 220 },
 
-    trees: [
-        [60, 65], [200, 80], [390, 80],
-        [500, 90], [720, 80], [1080, 85],
-        [1140, 320], [100, 350], [450, 570],
-        [760, 560], [1080, 550], [1130, 100]
-    ],
+    NORTH: { x: 900,  y: 100 },
 
-    bushes: [
-        [250, 130], [390, 330], [730, 150],
-        [1040, 350], [160, 540], [650, 520],
-        [1100, 420]
-    ]
+    LOWER_WEST: { x: 100,  y: 450 },
+    J2:          { x: 900,  y: 450 },
+    LOWER_EAST:  { x: 1120, y: 450 },
+
+    SOUTH: { x: 900, y: 560 }
 };
 
-// ==========================================
-// 3. JUNCTION AND SIGNAL CONTROLS
-// ==========================================
+const stations = [
+    { id: "WEST", name: "West Station", node: "WEST" },
+    { id: "EAST", name: "East Station", node: "EAST" },
+    { id: "NORTH", name: "North Station", node: "NORTH" },
+    { id: "LOWER_WEST", name: "Cargo Depot", node: "LOWER_WEST" },
+    { id: "LOWER_EAST", name: "Harbor Station", node: "LOWER_EAST" },
+    { id: "SOUTH", name: "South Station", node: "SOUTH" }
+];
 
-const junction = {
-    id: "J1",
+// =============================================
+// 3. VALID RAILWAY CONNECTIONS
+// =============================================
 
-    x: 900,
-    y: 220,
+// These are the only permitted railway connections.
+// The route planner cannot use disconnected tracks.
 
-    // horizontal or vertical
-    selectedRoute: "horizontal",
+const connections = [
+    ["WEST", "J1"],
+    ["J1", "EAST"],
+    ["NORTH", "J1"],
 
-    // true = green, false = red
-    signalGreen: true,
+    ["LOWER_WEST", "J2"],
+    ["J2", "LOWER_EAST"],
+    ["J2", "SOUTH"],
 
-    // Train currently occupying the junction
-    occupiedBy: null,
+    ["J1", "J2"]
+];
 
-    // Reverse the next train that safely reaches it
-    reverseNextTrain: false,
+const adjacency = {};
 
-    safetyRadius: 50,
-    releaseRadius: 70
-};
+Object.keys(nodes).forEach(id => {
+    adjacency[id] = [];
+});
 
-// Canvas control positions
-const controls = {
-    panel: {
-        x: 890,
-        y: 20,
-        width: 285,
-        height: 155
+connections.forEach(([a, b]) => {
+    adjacency[a].push(b);
+    adjacency[b].push(a);
+});
+
+// =============================================
+// 4. JUNCTION CONTROLS
+// =============================================
+
+const junctions = {
+    J1: {
+        id: "J1",
+        x: 900,
+        y: 220,
+        selectedRoute: "horizontal",
+        signalGreen: true,
+        occupiedBy: null,
+        radius: 42
     },
 
-    horizontal: {
-        x: 910,
-        y: 75,
-        width: 105,
-        height: 32
-    },
-
-    vertical: {
-        x: 1030,
-        y: 75,
-        width: 105,
-        height: 32
-    },
-
-    signal: {
-        x: 925,
-        y: 125,
-        radius: 13
-    },
-
-    reverse: {
-        x: 1000,
-        y: 112,
-        width: 145,
-        height: 32
+    J2: {
+        id: "J2",
+        x: 900,
+        y: 450,
+        selectedRoute: "horizontal",
+        signalGreen: true,
+        occupiedBy: null,
+        radius: 42
     }
 };
 
-// ==========================================
-// 4. TRAIN ROUTES
-// ==========================================
+// =============================================
+// 5. CONTROL PANEL POSITIONS
+// =============================================
 
-const routes = [
+const controls = {
+    panel: {
+        x: 15,
+        y: 15,
+        width: 345,
+        height: 145
+    },
+
+    j1Horizontal: { x: 385, y: 30, width: 95, height: 30 },
+    j1Vertical:   { x: 485, y: 30, width: 85, height: 30 },
+    j1Signal:     { x: 590, y: 45, radius: 11 },
+
+    j2Horizontal: { x: 385, y: 95, width: 95, height: 30 },
+    j2Vertical:   { x: 485, y: 95, width: 85, height: 30 },
+    j2Signal:     { x: 590, y: 110, radius: 11 }
+};
+
+// =============================================
+// 6. TRAIN DATA
+// =============================================
+
+const trainTemplates = [
     {
-        id: "ROUTE-01",
-        name: "North Express",
-        orientation: "horizontal",
-        startX: 100,
-        startY: 220,
-        endX: 1120,
-        endY: 220,
-        direction: 1,
-        speed: 105,
         type: "express",
         color: "#c93636",
-        darkColor: "#812323"
+        darkColor: "#812323",
+        speed: 105
     },
-
     {
-        id: "ROUTE-02",
-        name: "Central Passenger",
-        orientation: "vertical",
-        startX: 900,
-        startY: 100,
-        endX: 900,
-        endY: 560,
-        direction: 1,
-        speed: 80,
         type: "passenger",
         color: "#277ac4",
-        darkColor: "#174a7b"
+        darkColor: "#174a7b",
+        speed: 85
     },
-
     {
-        id: "ROUTE-03",
-        name: "South Cargo",
-        orientation: "horizontal",
-        startX: 100,
-        startY: 450,
-        endX: 1120,
-        endY: 450,
-        direction: 1,
-        speed: 65,
         type: "cargo",
         color: "#e5a329",
-        darkColor: "#996716"
+        darkColor: "#996716",
+        speed: 65
     }
 ];
 
 let trains = [];
 
-// ==========================================
-// 5. CREATE TRAIN
-// ==========================================
+// =============================================
+// 7. ROUTE PLANNER
+// =============================================
 
-function createTrain(route) {
-    const trainNumber = String(game.nextTrainId).padStart(2, "0");
+// Breadth-first search finds a valid path
+// between two connected stations.
 
-    const train = {
-        id: `T${trainNumber}`,
-        routeId: route.id,
-        routeName: route.name,
+function findPath(startNode, destinationNode) {
+    if (!nodes[startNode] || !nodes[destinationNode]) {
+        return null;
+    }
 
-        x: route.startX,
-        y: route.startY,
+    const queue = [[startNode]];
+    const visited = new Set([startNode]);
 
-        orientation: route.orientation,
-        direction: route.direction,
+    while (queue.length > 0) {
+        const path = queue.shift();
+        const current = path[path.length - 1];
 
-        startX: route.startX,
-        startY: route.startY,
-        endX: route.endX,
-        endY: route.endY,
+        if (current === destinationNode) {
+            return path;
+        }
 
-        speed: route.speed,
+        for (const neighbor of adjacency[current]) {
+            if (!visited.has(neighbor)) {
+                visited.add(neighbor);
+                queue.push([...path, neighbor]);
+            }
+        }
+    }
 
-        color: route.color,
-        darkColor: route.darkColor,
+    return null;
+}
 
-        width: 48,
-        height: 25,
+// =============================================
+// 8. CREATE TRAIN
+// =============================================
 
-        active: true,
-        delivered: false,
+function createTrain(startStation, templateIndex) {
+    const template = trainTemplates[
+        templateIndex % trainTemplates.length
+    ];
 
-        // Prevent repeated direction changes
-        reverseUsed: false
-    };
+    const start = nodes[startStation.node];
+
+    const id = `T${String(game.nextTrainId).padStart(2, "0")}`;
 
     game.nextTrainId++;
 
-    return train;
+    return {
+        id,
+        type: template.type,
+
+        x: start.x,
+        y: start.y,
+
+        color: template.color,
+        darkColor: template.darkColor,
+
+        speed: template.speed,
+        width: 48,
+        height: 25,
+
+        startStation: startStation.id,
+        destinationStation: null,
+
+        path: [startStation.node],
+        pathIndex: 0,
+
+        active: true,
+        delivered: false,
+        waiting: true,
+
+        // A train must be assigned a destination before moving.
+        selected: false
+    };
 }
 
-// ==========================================
-// 6. INITIALIZE TRAINS
-// ==========================================
+// =============================================
+// 9. INITIAL TRAIN CREATION
+// =============================================
 
 function initializeTrains() {
     trains = [];
 
-    routes.forEach(route => {
-        trains.push(createTrain(route));
+    const initialStations = [
+        "WEST",
+        "NORTH",
+        "LOWER_WEST"
+    ];
+
+    initialStations.forEach((stationId, index) => {
+        const station = stations.find(s => s.id === stationId);
+
+        trains.push(createTrain(station, index));
+        game.totalSpawned++;
     });
 
     updateTrainCount();
 }
 
-// ==========================================
-// 7. SPAWN TRAINS
-// ==========================================
+// =============================================
+// 10. AUTOMATIC TRAIN SPAWNING
+// =============================================
 
 function spawnTrain() {
-    const activeCount = trains.filter(train => train.active).length;
-
-    if (activeCount >= GAME_CONFIG.maxActiveTrains) {
+    if (trains.filter(t => t.active).length >= CONFIG.maxActiveTrains) {
         return;
     }
 
-    const availableRoute = routes.find(route => {
-        return !trains.some(train =>
-            train.active && train.routeId === route.id
-        );
+    const occupiedStations = new Set(
+        trains
+            .filter(t => t.active && t.waiting)
+            .map(t => t.startStation)
+    );
+
+    const availableStation = stations.find(station => {
+        return !occupiedStations.has(station.id) &&
+            !trains.some(train =>
+                train.active &&
+                train.waiting &&
+                train.startStation === station.id
+            );
     });
 
-    if (!availableRoute) {
-        return;
-    }
+    if (!availableStation) return;
 
-    const newTrain = createTrain(availableRoute);
+    const train = createTrain(
+        availableStation,
+        game.nextTrainId
+    );
 
-    trains.push(newTrain);
+    trains.push(train);
     game.totalSpawned++;
 
-    console.log(`${newTrain.id} spawned on ${availableRoute.name}`);
+    game.message = `${train.id} is waiting for a destination.`;
 }
 
-function updateTrainSpawning(deltaTime) {
+function updateSpawning(deltaTime) {
     game.spawnTimer += deltaTime;
 
-    if (game.spawnTimer >= GAME_CONFIG.spawnInterval) {
+    if (game.spawnTimer >= CONFIG.spawnInterval) {
         game.spawnTimer = 0;
         spawnTrain();
     }
 }
 
-// ==========================================
-// 8. CANVAS RESIZING
-// ==========================================
+// =============================================
+// 11. ASSIGN TRAIN DESTINATION
+// =============================================
 
-function resizeCanvas() {
-    const containerWidth = canvas.parentElement.clientWidth;
-    const scale = Math.min(containerWidth / GAME_CONFIG.width, 1);
+function assignDestination(train, destination) {
+    if (!train || !train.active) return;
 
-    canvas.style.width = `${GAME_CONFIG.width * scale}px`;
-    canvas.style.height = `${GAME_CONFIG.height * scale}px`;
-}
-
-function configureCanvas() {
-    canvas.width = GAME_CONFIG.width;
-    canvas.height = GAME_CONFIG.height;
-
-    resizeCanvas();
-}
-
-// ==========================================
-// 9. INITIALIZE GAME
-// ==========================================
-
-function initializeGame() {
-    configureCanvas();
-    initializeTrains();
-
-    requestAnimationFrame(gameLoop);
-}
-
-// ==========================================
-// 10. GAME UPDATE
-// ==========================================
-
-function update(deltaTime) {
-    game.elapsedTime += deltaTime;
-
-    updateTrainMovement(deltaTime);
-    updateTrainSpawning(deltaTime);
-    updateTrainCount();
-}
-
-// ==========================================
-// 11. JUNCTION SAFETY CHECKS
-// ==========================================
-
-function getTrainDistanceToJunction(train) {
-    if (train.orientation === "horizontal") {
-        return (junction.x - train.x) * train.direction;
+    if (train.startStation === destination.id) {
+        game.message = "Choose a different destination station.";
+        return;
     }
 
-    return (junction.y - train.y) * train.direction;
+    // This version assigns destinations while trains are waiting.
+    if (!train.waiting) {
+        game.message = "This train has already started its journey.";
+        return;
+    }
+
+    const path = findPath(
+        train.startStation,
+        destination.node
+    );
+
+    if (!path || path.length < 2) {
+        game.message = "No valid railway path to that station.";
+        return;
+    }
+
+    train.destinationStation = destination.id;
+    train.path = path;
+    train.pathIndex = 0;
+    train.waiting = false;
+
+    game.message =
+        `${train.id}: ${getStationName(train.startStation)} → ${destination.name}`;
+
+    console.log(
+        `${train.id} assigned route: ${path.join(" → ")}`
+    );
 }
 
-function isTrainAllowedAtJunction(train) {
+// =============================================
+// 12. ROUTE INFORMATION
+// =============================================
+
+function getStationName(stationId) {
+    const station = stations.find(s => s.id === stationId);
+    return station ? station.name : stationId;
+}
+
+function getTrainRouteText(train) {
+    if (!train.destinationStation) {
+        return "Waiting for destination";
+    }
+
+    const destination = getStationName(train.destinationStation);
+
+    return `${getStationName(train.startStation)} → ${destination}`;
+}
+
+function getNextNode(train) {
+    return train.path[train.pathIndex + 1] || null;
+}
+
+function getNextJunction(train) {
+    const nextNode = getNextNode(train);
+
+    return nextNode && junctions[nextNode]
+        ? junctions[nextNode]
+        : null;
+}
+
+// =============================================
+// 13. TRACK DIRECTION
+// =============================================
+
+function getConnectionOrientation(fromId, toId) {
+    const from = nodes[fromId];
+    const to = nodes[toId];
+
+    if (!from || !to) return null;
+
+    return Math.abs(from.x - to.x) > Math.abs(from.y - to.y)
+        ? "horizontal"
+        : "vertical";
+}
+
+// =============================================
+// 14. JUNCTION SAFETY
+// =============================================
+
+function canTrainEnterJunction(train, junction) {
     if (!junction.signalGreen) {
-        return false;
-    }
-
-    if (junction.selectedRoute !== train.orientation) {
         return false;
     }
 
@@ -339,211 +415,231 @@ function isTrainAllowedAtJunction(train) {
         return false;
     }
 
+    const nextNode = train.path[train.pathIndex + 2];
+
+    if (!nextNode) return false;
+
+    const requiredOrientation = getConnectionOrientation(
+        junction.id,
+        nextNode
+    );
+
+    if (requiredOrientation !== junction.selectedRoute) {
+        return false;
+    }
+
     return true;
 }
 
-function stopTrainBeforeJunction(train) {
-    const stopDistance = junction.safetyRadius;
+// =============================================
+// 15. CHECK TRAIN SPACING
+// =============================================
 
-    if (train.orientation === "horizontal") {
-        train.x = junction.x - train.direction * stopDistance;
-        train.y = junction.y;
-    } else {
-        train.y = junction.y - train.direction * stopDistance;
-        train.x = junction.x;
-    }
+function hasTrainAhead(train, targetX, targetY) {
+    return trains.some(other => {
+        if (!other.active || other.id === train.id) {
+            return false;
+        }
+
+        const sameTrack =
+            (Math.abs(other.y - targetY) < 8 &&
+             Math.abs(train.y - targetY) < 8) ||
+            (Math.abs(other.x - targetX) < 8 &&
+             Math.abs(train.x - targetX) < 8);
+
+        if (!sameTrack) return false;
+
+        const distance = Math.hypot(
+            other.x - train.x,
+            other.y - train.y
+        );
+
+        return distance < CONFIG.trainSpacing;
+    });
 }
 
-// ==========================================
-// 12. TRAIN MOVEMENT
-// ==========================================
+// =============================================
+// 16. TRAIN MOVEMENT
+// =============================================
 
 function updateTrainMovement(deltaTime) {
     trains.forEach(train => {
-        if (!train.active) return;
+        if (!train.active || train.waiting) return;
 
         moveTrain(train, deltaTime);
-        checkDestination(train);
     });
 
     updateJunctionOccupancy();
-    removeDeliveredTrains();
+    updateTrainCount();
 }
 
 function moveTrain(train, deltaTime) {
-    const movement = train.speed * deltaTime;
+    const nextNodeId = getNextNode(train);
 
-    const distance = getTrainDistanceToJunction(train);
-
-    // Check if this train is approaching the controlled junction.
-    const approaching =
-        distance > 0 &&
-        distance <= junction.safetyRadius + movement;
-
-    if (approaching && !isTrainAllowedAtJunction(train)) {
-        stopTrainBeforeJunction(train);
+    if (!nextNodeId) {
+        deliverTrain(train);
         return;
     }
 
-    // Keep trains aligned with their railway tracks.
-    if (train.orientation === "horizontal") {
-        train.y = junction.y === train.y ? train.y : train.startY;
-        train.x += movement * train.direction;
-    } else {
-        train.x = train.startX;
-        train.y += movement * train.direction;
+    const target = nodes[nextNodeId];
+
+    // Before entering a junction, check its signal,
+    // selected route, and occupancy.
+    const nextJunction = getNextJunction(train);
+
+    if (nextJunction) {
+        if (!canTrainEnterJunction(train, nextJunction)) {
+            train.waitingAtJunction = nextJunction.id;
+            return;
+        }
     }
 
-    // Reverse direction only after safely reaching the junction.
-    if (
-        junction.reverseNextTrain &&
-        train.orientation === junction.selectedRoute &&
-        !train.reverseUsed &&
-        junction.occupiedBy === train.id &&
-        Math.abs(distance) <= movement + 2
-    ) {
-        train.direction *= -1;
-        train.reverseUsed = true;
+    train.waitingAtJunction = null;
 
-        junction.reverseNextTrain = false;
+    const dx = target.x - train.x;
+    const dy = target.y - train.y;
+    const distance = Math.hypot(dx, dy);
 
-        // The train now travels toward the opposite route endpoint.
-        if (train.orientation === "horizontal") {
-            train.endX = train.direction > 0
-                ? Math.max(train.startX, train.endX)
-                : Math.min(train.startX, train.endX);
-        } else {
-            train.endY = train.direction > 0
-                ? Math.max(train.startY, train.endY)
-                : Math.min(train.startY, train.endY);
-        }
+    if (distance < 1) {
+        arriveAtNode(train, nextNodeId);
+        return;
+    }
 
-        console.log(`${train.id} changed direction at ${junction.id}`);
+    const movement = Math.min(
+        train.speed * deltaTime,
+        distance
+    );
+
+    const nextX = train.x + (dx / distance) * movement;
+    const nextY = train.y + (dy / distance) * movement;
+
+    if (hasTrainAhead(train, nextX, nextY)) {
+        return;
+    }
+
+    train.x = nextX;
+    train.y = nextY;
+
+    if (distance <= movement + 1) {
+        train.x = target.x;
+        train.y = target.y;
+
+        arriveAtNode(train, nextNodeId);
     }
 }
 
-// ==========================================
-// 13. JUNCTION OCCUPANCY
-// ==========================================
+// =============================================
+// 17. ARRIVE AT RAILWAY NODE
+// =============================================
+
+function arriveAtNode(train, nodeId) {
+    train.pathIndex++;
+
+    if (junctions[nodeId]) {
+        junctions[nodeId].occupiedBy = train.id;
+    }
+
+    if (nodeId === train.destinationStation) {
+        deliverTrain(train);
+    }
+}
+
+// =============================================
+// 18. JUNCTION OCCUPANCY
+// =============================================
 
 function updateJunctionOccupancy() {
-    const occupyingTrain = trains.find(train => {
-        if (!train.active) return false;
+    Object.values(junctions).forEach(junction => {
+        if (!junction.occupiedBy) return;
 
-        const distance = train.orientation === "horizontal"
-            ? Math.abs(train.x - junction.x)
-            : Math.abs(train.y - junction.y);
-
-        const onJunctionTrack =
-            train.orientation === "horizontal"
-                ? Math.abs(train.y - junction.y) < 5
-                : Math.abs(train.x - junction.x) < 5;
-
-        return onJunctionTrack && distance <= 28;
-    });
-
-    if (occupyingTrain) {
-        if (
-            junction.occupiedBy === null ||
-            junction.occupiedBy === occupyingTrain.id
-        ) {
-            junction.occupiedBy = occupyingTrain.id;
-        }
-    }
-
-    if (junction.occupiedBy !== null) {
-        const currentTrain = trains.find(
-            train => train.id === junction.occupiedBy && train.active
+        const train = trains.find(t =>
+            t.id === junction.occupiedBy && t.active
         );
 
-        if (!currentTrain) {
+        if (!train) {
             junction.occupiedBy = null;
-        } else {
-            const distance = currentTrain.orientation === "horizontal"
-                ? Math.abs(currentTrain.x - junction.x)
-                : Math.abs(currentTrain.y - junction.y);
-
-            if (distance > junction.releaseRadius) {
-                junction.occupiedBy = null;
-            }
+            return;
         }
-    }
+
+        const distance = Math.hypot(
+            train.x - junction.x,
+            train.y - junction.y
+        );
+
+        if (distance > 65) {
+            junction.occupiedBy = null;
+        }
+    });
 }
 
-// ==========================================
-// 14. DESTINATION DETECTION
-// ==========================================
-
-function checkDestination(train) {
-    if (train.orientation === "horizontal") {
-        if (
-            train.direction > 0 &&
-            train.x >= train.endX
-        ) {
-            deliverTrain(train);
-        } else if (
-            train.direction < 0 &&
-            train.x <= train.startX
-        ) {
-            deliverTrain(train);
-        }
-    } else {
-        if (
-            train.direction > 0 &&
-            train.y >= train.endY
-        ) {
-            deliverTrain(train);
-        } else if (
-            train.direction < 0 &&
-            train.y <= train.startY
-        ) {
-            deliverTrain(train);
-        }
-    }
-}
+// =============================================
+// 19. TRAIN DELIVERY
+// =============================================
 
 function deliverTrain(train) {
+    if (train.delivered) return;
+
     train.active = false;
     train.delivered = true;
 
-    if (junction.occupiedBy === train.id) {
-        junction.occupiedBy = null;
+    Object.values(junctions).forEach(junction => {
+        if (junction.occupiedBy === train.id) {
+            junction.occupiedBy = null;
+        }
+    });
+
+    game.delivered++;
+
+    game.message =
+        `${train.id} successfully delivered to ${getStationName(train.destinationStation)}!`;
+
+    console.log(game.message);
+
+    if (game.selectedTrainId === train.id) {
+        game.selectedTrainId = null;
     }
-
-    game.deliveredTrains++;
-
-    console.log(`${train.id} successfully delivered.`);
 }
 
 function removeDeliveredTrains() {
     trains = trains.filter(train => !train.delivered);
 }
 
-// ==========================================
-// 15. TRAIN COUNT
-// ==========================================
+// =============================================
+// 20. TRAIN COUNTER
+// =============================================
 
 function updateTrainCount() {
-    game.activeTrainCount = trains.filter(
-        train => train.active
-    ).length;
+    game.activeCount = trains.filter(t => t.active).length;
 }
 
-// ==========================================
-// 16. DRAW BACKGROUND
-// ==========================================
+// =============================================
+// 21. MAIN UPDATE
+// =============================================
+
+function update(deltaTime) {
+    game.elapsedTime += deltaTime;
+
+    updateTrainMovement(deltaTime);
+    updateSpawning(deltaTime);
+    removeDeliveredTrains();
+    updateJunctionOccupancy();
+    updateTrainCount();
+}
+
+// =============================================
+// 22. DRAW BACKGROUND
+// =============================================
 
 function drawBackground() {
     ctx.fillStyle = "#527c43";
-    ctx.fillRect(0, 0, GAME_CONFIG.width, GAME_CONFIG.height);
+    ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
 
-    // Grass texture
     ctx.strokeStyle = "rgba(255,255,255,0.07)";
     ctx.lineWidth = 1;
 
-    for (let i = 0; i < 100; i++) {
-        const x = (i * 137) % GAME_CONFIG.width;
-        const y = (i * 83) % GAME_CONFIG.height;
+    for (let i = 0; i < 110; i++) {
+        const x = (i * 137) % CONFIG.width;
+        const y = (i * 83) % CONFIG.height;
 
         ctx.beginPath();
         ctx.moveTo(x, y);
@@ -552,227 +648,265 @@ function drawBackground() {
     }
 }
 
-// ==========================================
-// 17. DRAW TRACKS
-// ==========================================
+// =============================================
+// 23. DRAW TRACK NETWORK
+// =============================================
 
 function drawTracks() {
-    railway.horizontalTracks.forEach(y => {
-        drawHorizontalTrack(y);
-    });
+    connections.forEach(([a, b]) => {
+        const start = nodes[a];
+        const end = nodes[b];
 
-    railway.verticalTracks.forEach(x => {
-        drawVerticalTrack(x);
-    });
-}
+        ctx.strokeStyle = "#484848";
+        ctx.lineWidth = 40;
+        ctx.lineCap = "square";
 
-function drawHorizontalTrack(y) {
-    ctx.fillStyle = "#484848";
-    ctx.fillRect(0, y - 20, GAME_CONFIG.width, 40);
-
-    ctx.fillStyle = "#b9b9b9";
-
-    for (let x = 0; x < GAME_CONFIG.width; x += 30) {
-        if (Math.abs(x - junction.x) < 65 && y === junction.y) {
-            continue;
-        }
-
-        ctx.fillRect(x, y - 21, 7, 42);
-    }
-
-    ctx.fillStyle = "#d9d9d9";
-    ctx.fillRect(0, y - 13, GAME_CONFIG.width, 4);
-    ctx.fillRect(0, y + 9, GAME_CONFIG.width, 4);
-}
-
-function drawVerticalTrack(x) {
-    ctx.fillStyle = "#484848";
-    ctx.fillRect(x - 20, 0, 40, GAME_CONFIG.height);
-
-    ctx.fillStyle = "#b9b9b9";
-
-    for (let y = 0; y < GAME_CONFIG.height; y += 30) {
-        if (Math.abs(y - junction.y) < 65 && x === junction.x) {
-            continue;
-        }
-
-        ctx.fillRect(x - 21, y, 42, 7);
-    }
-
-    ctx.fillStyle = "#d9d9d9";
-    ctx.fillRect(x - 13, 0, 4, GAME_CONFIG.height);
-    ctx.fillRect(x + 9, 0, 4, GAME_CONFIG.height);
-}
-
-// ==========================================
-// 18. DRAW TREES AND BUSHES
-// ==========================================
-
-function drawSurroundings() {
-    railway.trees.forEach(([x, y]) => {
-        drawTree(x, y);
-    });
-
-    railway.bushes.forEach(([x, y]) => {
-        ctx.fillStyle = "#285d32";
         ctx.beginPath();
-        ctx.arc(x, y, 12, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(start.x, start.y);
+        ctx.lineTo(end.x, end.y);
+        ctx.stroke();
+
+        drawSleepers(start, end);
+
+        ctx.strokeStyle = "#d9d9d9";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(start.x, start.y - 12);
+        ctx.lineTo(end.x, end.y - 12);
+        ctx.moveTo(start.x, start.y + 12);
+        ctx.lineTo(end.x, end.y + 12);
+        ctx.stroke();
     });
 }
 
-function drawTree(x, y) {
-    ctx.fillStyle = "#654321";
-    ctx.fillRect(x - 4, y + 5, 8, 18);
+function drawSleepers(start, end) {
+    ctx.fillStyle = "#b9b9b9";
 
-    ctx.fillStyle = "#245b2b";
-    ctx.beginPath();
-    ctx.arc(x, y, 16, 0, Math.PI * 2);
-    ctx.fill();
+    const distance = Math.hypot(
+        end.x - start.x,
+        end.y - start.y
+    );
 
-    ctx.fillStyle = "#367d39";
-    ctx.beginPath();
-    ctx.arc(x - 5, y - 5, 9, 0, Math.PI * 2);
-    ctx.fill();
+    const count = Math.floor(distance / 30);
+
+    for (let i = 0; i <= count; i++) {
+        const t = i / count;
+        const x = start.x + (end.x - start.x) * t;
+        const y = start.y + (end.y - start.y) * t;
+
+        if (Math.abs(end.x - start.x) > 0) {
+            ctx.fillRect(x - 3, y - 21, 6, 42);
+        } else {
+            ctx.fillRect(x - 21, y - 3, 42, 6);
+        }
+    }
 }
 
-// ==========================================
-// 19. DRAW STATIONS
-// ==========================================
+// =============================================
+// 24. DRAW ROUTE HIGHLIGHTS
+// =============================================
+
+function drawSelectedRoute() {
+    const train = trains.find(t =>
+        t.id === game.selectedTrainId && t.active
+    );
+
+    if (!train || train.waiting || train.path.length < 2) {
+        return;
+    }
+
+    ctx.save();
+
+    ctx.strokeStyle = "#42e7ff";
+    ctx.lineWidth = 7;
+    ctx.globalAlpha = 0.8;
+    ctx.setLineDash([12, 8]);
+
+    ctx.beginPath();
+
+    for (let i = train.pathIndex; i < train.path.length; i++) {
+        const point = nodes[train.path[i]];
+
+        if (i === train.pathIndex) {
+            ctx.moveTo(train.x, train.y);
+        } else {
+            ctx.lineTo(point.x, point.y);
+        }
+    }
+
+    ctx.stroke();
+    ctx.restore();
+}
+
+// =============================================
+// 25. DRAW STATIONS
+// =============================================
 
 function drawStations() {
-    railway.stations.forEach(station => {
-        ctx.fillStyle = "#f1f1f1";
-        ctx.fillRect(station.x, station.y, 125, 42);
+    stations.forEach(station => {
+        const point = nodes[station.node];
 
-        ctx.fillStyle = "#34495e";
-        ctx.fillRect(station.x + 8, station.y + 7, 109, 27);
+        const selectedTrain = trains.find(t =>
+            t.id === game.selectedTrainId && t.active
+        );
 
-        ctx.fillStyle = "#ffffff";
-        ctx.font = "bold 12px Arial";
+        const isDestination =
+            selectedTrain &&
+            selectedTrain.waiting &&
+            station.id !== selectedTrain.startStation;
+
+        ctx.fillStyle = isDestination ? "#ffe66b" : "#f1f1f1";
+        ctx.fillRect(point.x - 48, point.y - 38, 96, 25);
+
+        ctx.fillStyle = "#263c52";
+        ctx.font = "bold 11px Arial";
         ctx.textAlign = "center";
 
         ctx.fillText(
             station.name,
-            station.x + 62,
-            station.y + 24
+            point.x,
+            point.y - 21
         );
+
+        // Station marker
+        ctx.fillStyle = isDestination ? "#ffe66b" : "#ffffff";
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, 7, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "#273b4b";
+        ctx.lineWidth = 2;
+        ctx.stroke();
     });
 }
 
-// ==========================================
-// 20. DRAW JUNCTION
-// ==========================================
+// =============================================
+// 26. DRAW JUNCTIONS
+// =============================================
 
-function drawJunction() {
-    const occupied = junction.occupiedBy !== null;
+function drawJunctions() {
+    Object.values(junctions).forEach(junction => {
+        const occupied = junction.occupiedBy !== null;
 
-    // Junction base
-    ctx.fillStyle = occupied ? "#b87918" : "#353535";
-    ctx.fillRect(
-        junction.x - 29,
-        junction.y - 29,
-        58,
-        58
-    );
+        ctx.fillStyle = occupied ? "#c18a1e" : "#333333";
+        ctx.fillRect(
+            junction.x - 25,
+            junction.y - 25,
+            50,
+            50
+        );
 
-    ctx.strokeStyle = occupied ? "#ffdf65" : "#bfc5c9";
-    ctx.lineWidth = occupied ? 4 : 2;
-    ctx.strokeRect(
-        junction.x - 29,
-        junction.y - 29,
-        58,
-        58
-    );
+        ctx.strokeStyle = occupied ? "#ffe36b" : "#eeeeee";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(
+            junction.x - 25,
+            junction.y - 25,
+            50,
+            50
+        );
 
-    // Selected route highlight
-    ctx.strokeStyle = junction.selectedRoute === "horizontal"
-        ? "#45e5ff"
-        : "#ffda55";
+        ctx.fillStyle = junction.selectedRoute === "horizontal"
+            ? "#42e7ff"
+            : "#ffdc58";
 
-    ctx.lineWidth = 7;
+        ctx.fillRect(
+            junction.x - 19,
+            junction.y - 5,
+            38,
+            10
+        );
 
-    ctx.beginPath();
+        if (junction.selectedRoute === "vertical") {
+            ctx.fillRect(
+                junction.x - 5,
+                junction.y - 19,
+                10,
+                38
+            );
+        }
 
-    if (junction.selectedRoute === "horizontal") {
-        ctx.moveTo(junction.x - 24, junction.y);
-        ctx.lineTo(junction.x + 24, junction.y);
-    } else {
-        ctx.moveTo(junction.x, junction.y - 24);
-        ctx.lineTo(junction.x, junction.y + 24);
-    }
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 11px Arial";
+        ctx.textAlign = "center";
 
-    ctx.stroke();
+        ctx.fillText(
+            occupied ? `${junction.id}: BUSY` : `${junction.id}: CLEAR`,
+            junction.x,
+            junction.y - 34
+        );
 
-    // Occupancy indicator
-    ctx.fillStyle = occupied ? "#ffdf65" : "#d9e2e9";
-    ctx.font = "bold 12px Arial";
-    ctx.textAlign = "center";
+        // Junction signal
+        ctx.fillStyle = junction.signalGreen ? "#24d45b" : "#ed3939";
 
-    ctx.fillText(
-        occupied
-            ? `OCCUPIED: ${junction.occupiedBy}`
-            : "J1 CLEAR",
-        junction.x,
-        junction.y - 42
-    );
+        ctx.beginPath();
+        ctx.arc(
+            junction.x + 35,
+            junction.y - 30,
+            9,
+            0,
+            Math.PI * 2
+        );
+        ctx.fill();
 
-    // Signal pole
-    ctx.fillStyle = "#222222";
-    ctx.fillRect(junction.x + 38, junction.y - 35, 6, 48);
-
-    // Signal lamp
-    ctx.beginPath();
-    ctx.arc(junction.x + 41, junction.y - 40, 11, 0, Math.PI * 2);
-
-    ctx.fillStyle = junction.signalGreen ? "#27d65a" : "#e83e3e";
-    ctx.fill();
-
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 2;
-    ctx.stroke();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+    });
 }
 
-// ==========================================
-// 21. DRAW TRAIN
-// ==========================================
+// =============================================
+// 27. DRAW TRAIN SPRITES
+// =============================================
 
 function drawTrains() {
     trains.forEach(train => {
-        if (train.active) {
-            drawTrain(train);
-        }
+        if (train.active) drawTrain(train);
     });
 }
 
 function drawTrain(train) {
+    const selected = train.id === game.selectedTrainId;
+
+    const nextNodeId = getNextNode(train);
+
+    let angle = 0;
+
+    if (nextNodeId) {
+        const target = nodes[nextNodeId];
+        angle = Math.atan2(
+            target.y - train.y,
+            target.x - train.x
+        );
+    }
+
     ctx.save();
 
     ctx.translate(train.x, train.y);
+    ctx.rotate(angle);
 
-    if (train.orientation === "vertical") {
-        ctx.rotate(Math.PI / 2);
+    if (selected) {
+        ctx.strokeStyle = "#42e7ff";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 34, 23, 0, 0, Math.PI * 2);
+        ctx.stroke();
     }
 
-    // Shadow
     ctx.fillStyle = "rgba(0,0,0,0.3)";
-    ctx.fillRect(-23, -9, 50, 25);
+    ctx.fillRect(-24, -9, 50, 25);
 
-    // Train body
     ctx.fillStyle = train.darkColor;
     ctx.fillRect(-24, -12, 48, 24);
 
     ctx.fillStyle = train.color;
     ctx.fillRect(-21, -11, 42, 19);
 
-    // Windows
     ctx.fillStyle = "#bdeaff";
 
     for (let x = -14; x <= 9; x += 12) {
         ctx.fillRect(x, -7, 8, 7);
     }
 
-    // Wheels
     ctx.fillStyle = "#202020";
 
     ctx.beginPath();
@@ -780,60 +914,109 @@ function drawTrain(train) {
     ctx.arc(15, 12, 4, 0, Math.PI * 2);
     ctx.fill();
 
-    // Headlight
     ctx.fillStyle = "#fff4a3";
-
     ctx.beginPath();
-    ctx.arc(train.direction > 0 ? 23 : -23, 0, 4, 0, Math.PI * 2);
+    ctx.arc(23, 0, 4, 0, Math.PI * 2);
     ctx.fill();
 
-    // Train label
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 8px Arial";
-    ctx.textAlign = "center";
-    ctx.fillText(train.id, 0, 3);
-
     ctx.restore();
+
+    // Train ID above sprite
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 11px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText(train.id, train.x, train.y - 24);
 }
 
-// ==========================================
-// 22. DRAW CONTROL PANEL
-// ==========================================
+// =============================================
+// 28. DRAW CONTROL PANEL
+// =============================================
 
 function drawControlPanel() {
-    const p = controls.panel;
-
     ctx.fillStyle = "rgba(15, 29, 45, 0.96)";
-    ctx.fillRect(p.x, p.y, p.width, p.height);
+    ctx.fillRect(controls.panel.x, controls.panel.y, 600, 145);
 
     ctx.strokeStyle = "#8ba5bd";
     ctx.lineWidth = 2;
-    ctx.strokeRect(p.x, p.y, p.width, p.height);
+    ctx.strokeRect(controls.panel.x, controls.panel.y, 600, 145);
 
     ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 15px Arial";
+    ctx.font = "bold 14px Arial";
     ctx.textAlign = "left";
-    ctx.fillText("RAILWAY CONTROL – J1", p.x + 14, p.y + 23);
+    ctx.fillText("JUNCTION CONTROL PANEL", 30, 37);
 
-    drawControlButton(
-        controls.horizontal,
-        "HORIZONTAL",
-        junction.selectedRoute === "horizontal" ? "#087e9d" : "#45576a"
+    drawButton(
+        controls.j1Horizontal,
+        "J1 HORIZONTAL",
+        junctions.J1.selectedRoute === "horizontal" ? "#087e9d" : "#45576a"
     );
 
-    drawControlButton(
-        controls.vertical,
-        "VERTICAL",
-        junction.selectedRoute === "vertical" ? "#a77b16" : "#45576a"
+    drawButton(
+        controls.j1Vertical,
+        "J1 VERTICAL",
+        junctions.J1.selectedRoute === "vertical" ? "#a77b16" : "#45576a"
     );
 
-    // Signal control
-    ctx.fillStyle = junction.signalGreen ? "#27c65a" : "#d93636";
+    drawSignalControl(
+        controls.j1Signal,
+        junctions.J1,
+        "J1"
+    );
+
+    drawButton(
+        controls.j2Horizontal,
+        "J2 HORIZONTAL",
+        junctions.J2.selectedRoute === "horizontal" ? "#087e9d" : "#45576a"
+    );
+
+    drawButton(
+        controls.j2Vertical,
+        "J2 VERTICAL",
+        junctions.J2.selectedRoute === "vertical" ? "#a77b16" : "#45576a"
+    );
+
+    drawSignalControl(
+        controls.j2Signal,
+        junctions.J2,
+        "J2"
+    );
+
+    ctx.fillStyle = "#dce7f1";
+    ctx.font = "10px Arial";
+    ctx.fillText(
+        "Select a route and signal for each junction.",
+        30,
+        133
+    );
+}
+
+function drawButton(button, text, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(button.x, button.y, button.width, button.height);
+
+    ctx.strokeStyle = "#d7e2ed";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(button.x, button.y, button.width, button.height);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 9px Arial";
+    ctx.textAlign = "center";
+
+    ctx.fillText(
+        text,
+        button.x + button.width / 2,
+        button.y + 19
+    );
+}
+
+function drawSignalControl(position, junction, label) {
+    ctx.fillStyle = junction.signalGreen ? "#27d65a" : "#e83e3e";
+
     ctx.beginPath();
     ctx.arc(
-        controls.signal.x,
-        controls.signal.y,
-        controls.signal.radius,
+        position.x,
+        position.y,
+        position.radius,
         0,
         Math.PI * 2
     );
@@ -844,239 +1027,285 @@ function drawControlPanel() {
     ctx.stroke();
 
     ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 11px Arial";
-    ctx.fillText(
-        junction.signalGreen ? "GREEN SIGNAL" : "RED SIGNAL",
-        947,
-        129
-    );
-
-    drawControlButton(
-        controls.reverse,
-        junction.reverseNextTrain ? "REVERSE: ARMED" : "REVERSE NEXT",
-        junction.reverseNextTrain ? "#a66b19" : "#45576a"
-    );
-
-    // Status text
-    ctx.fillStyle = "#dce7f1";
-    ctx.font = "10px Arial";
-
-    const routeText = junction.selectedRoute.toUpperCase();
-
-    ctx.fillText(
-        `Selected: ${routeText}`,
-        p.x + 14,
-        p.y + 145
-    );
-}
-
-function drawControlButton(button, text, color) {
-    ctx.fillStyle = color;
-
-    ctx.fillRect(
-        button.x,
-        button.y,
-        button.width,
-        button.height
-    );
-
-    ctx.strokeStyle = "#d7e2ed";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(
-        button.x,
-        button.y,
-        button.width,
-        button.height
-    );
-
-    ctx.fillStyle = "#ffffff";
     ctx.font = "bold 10px Arial";
-    ctx.textAlign = "center";
-
-    ctx.fillText(
-        text,
-        button.x + button.width / 2,
-        button.y + 20
-    );
-}
-
-// ==========================================
-// 23. DRAW GAME INFORMATION
-// ==========================================
-
-function drawGameInformation() {
-    ctx.fillStyle = "rgba(15, 29, 45, 0.88)";
-    ctx.fillRect(15, 15, 250, 112);
-
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 15px Arial";
     ctx.textAlign = "left";
 
-    ctx.fillText("G0084 TRAIN NETWORK", 28, 39);
+    ctx.fillText(
+        `${label} ${junction.signalGreen ? "GREEN" : "RED"}`,
+        position.x + 17,
+        position.y + 4
+    );
+}
+
+// =============================================
+// 29. DRAW TRAIN INFORMATION PANEL
+// =============================================
+
+function drawTrainInformation() {
+    const x = 790;
+    const y = 15;
+    const width = 395;
+    const height = 145;
+
+    ctx.fillStyle = "rgba(15, 29, 45, 0.96)";
+    ctx.fillRect(x, y, width, height);
+
+    ctx.strokeStyle = "#8ba5bd";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, width, height);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 14px Arial";
+    ctx.textAlign = "left";
+    ctx.fillText("TRAIN ROUTE INFORMATION", x + 13, y + 23);
+
+    const selected = trains.find(t =>
+        t.id === game.selectedTrainId && t.active
+    );
+
+    if (selected) {
+        ctx.font = "12px Arial";
+
+        ctx.fillText(`Train: ${selected.id}`, x + 13, y + 48);
+        ctx.fillText(
+            `From: ${getStationName(selected.startStation)}`,
+            x + 13,
+            y + 69
+        );
+
+        ctx.fillText(
+            `Destination: ${selected.destinationStation
+                ? getStationName(selected.destinationStation)
+                : "Not selected"}`,
+            x + 13,
+            y + 90
+        );
+
+        ctx.fillText(
+            `Path: ${selected.path.join(" → ")}`,
+            x + 13,
+            y + 112
+        );
+
+        ctx.fillStyle = selected.waiting ? "#ffdf65" : "#68ed9a";
+
+        ctx.fillText(
+            selected.waiting
+                ? "STATUS: WAITING FOR ROUTE"
+                : "STATUS: JOURNEY IN PROGRESS",
+            x + 13,
+            y + 132
+        );
+    } else {
+        ctx.fillStyle = "#c6d5e4";
+        ctx.font = "12px Arial";
+        ctx.fillText("No train selected.", x + 13, y + 55);
+        ctx.fillText("Click a train to plan its journey.", x + 13, y + 78);
+    }
+}
+
+// =============================================
+// 30. DRAW GAME STATISTICS
+// =============================================
+
+function drawStatistics() {
+    ctx.fillStyle = "rgba(15, 29, 45, 0.92)";
+    ctx.fillRect(15, 590, 600, 43);
 
     ctx.font = "12px Arial";
-    ctx.fillText(`Active Trains: ${game.activeTrainCount}`, 28, 63);
-    ctx.fillText(`Delivered: ${game.deliveredTrains}`, 28, 83);
-    ctx.fillText(`Total Spawned: ${game.totalSpawned}`, 28, 103);
-}
-
-// ==========================================
-// 24. DRAW LEGEND
-// ==========================================
-
-function drawLegend() {
-    ctx.fillStyle = "rgba(15, 29, 45, 0.9)";
-    ctx.fillRect(15, 590, 470, 43);
-
-    ctx.font = "11px Arial";
     ctx.textAlign = "left";
 
-    ctx.fillStyle = "#c93636";
-    ctx.fillText("● Express", 28, 616);
-
-    ctx.fillStyle = "#277ac4";
-    ctx.fillText("● Passenger", 125, 616);
-
-    ctx.fillStyle = "#e5a329";
-    ctx.fillText("● Cargo", 240, 616);
-
     ctx.fillStyle = "#ffffff";
-    ctx.fillText("Click controls to manage J1", 325, 616);
+    ctx.fillText(`Active: ${game.activeCount}`, 28, 616);
+    ctx.fillText(`Delivered: ${game.delivered}`, 125, 616);
+    ctx.fillText(`Spawned: ${game.totalSpawned}`, 245, 616);
+
+    ctx.fillStyle = "#a9e6ff";
+    ctx.fillText(game.message.slice(0, 48), 370, 616);
 }
 
-// ==========================================
-// 25. DRAW EVERYTHING
-// ==========================================
+// =============================================
+// 31. DRAW COMPLETE GAME
+// =============================================
 
 function draw() {
-    ctx.clearRect(
-        0,
-        0,
-        GAME_CONFIG.width,
-        GAME_CONFIG.height
-    );
+    ctx.clearRect(0, 0, CONFIG.width, CONFIG.height);
 
     drawBackground();
-    drawSurroundings();
     drawTracks();
+    drawSelectedRoute();
     drawStations();
-    drawJunction();
+    drawJunctions();
     drawTrains();
     drawControlPanel();
-    drawGameInformation();
-    drawLegend();
+    drawTrainInformation();
+    drawStatistics();
 }
 
-// ==========================================
-// 26. MOUSE INTERACTION
-// ==========================================
+// =============================================
+// 32. CANVAS MOUSE INTERACTION
+// =============================================
 
-function isInsideButton(mouseX, mouseY, button) {
+function insideButton(x, y, button) {
     return (
-        mouseX >= button.x &&
-        mouseX <= button.x + button.width &&
-        mouseY >= button.y &&
-        mouseY <= button.y + button.height
+        x >= button.x &&
+        x <= button.x + button.width &&
+        y >= button.y &&
+        y <= button.y + button.height
     );
 }
+
+function clickedSignal(x, y, signal) {
+    return Math.hypot(
+        x - signal.x,
+        y - signal.y
+    ) <= signal.radius + 8;
+}
+
+function handleControlClick(x, y) {
+    // J1 route controls
+    if (insideButton(x, y, controls.j1Horizontal)) {
+        junctions.J1.selectedRoute = "horizontal";
+        game.message = "J1 switched to horizontal route.";
+        return true;
+    }
+
+    if (insideButton(x, y, controls.j1Vertical)) {
+        junctions.J1.selectedRoute = "vertical";
+        game.message = "J1 switched to vertical route.";
+        return true;
+    }
+
+    // J1 signal
+    if (clickedSignal(x, y, controls.j1Signal)) {
+        junctions.J1.signalGreen = !junctions.J1.signalGreen;
+        game.message = `J1 signal: ${junctions.J1.signalGreen ? "GREEN" : "RED"}`;
+        return true;
+    }
+
+    // J2 route controls
+    if (insideButton(x, y, controls.j2Horizontal)) {
+        junctions.J2.selectedRoute = "horizontal";
+        game.message = "J2 switched to horizontal route.";
+        return true;
+    }
+
+    if (insideButton(x, y, controls.j2Vertical)) {
+        junctions.J2.selectedRoute = "vertical";
+        game.message = "J2 switched to vertical route.";
+        return true;
+    }
+
+    // J2 signal
+    if (clickedSignal(x, y, controls.j2Signal)) {
+        junctions.J2.signalGreen = !junctions.J2.signalGreen;
+        game.message = `J2 signal: ${junctions.J2.signalGreen ? "GREEN" : "RED"}`;
+        return true;
+    }
+
+    return false;
+}
+
+// =============================================
+// 33. SELECT TRAIN
+// =============================================
+
+function selectTrainAt(x, y) {
+    const clickedTrain = trains.find(train => {
+        return train.active &&
+            Math.hypot(train.x - x, train.y - y) <= 32;
+    });
+
+    if (!clickedTrain) return false;
+
+    game.selectedTrainId = clickedTrain.id;
+
+    game.message = clickedTrain.waiting
+        ? `${clickedTrain.id} selected. Choose a destination station.`
+        : `${clickedTrain.id} is already travelling.`;
+
+    return true;
+}
+
+// =============================================
+// 34. SELECT DESTINATION STATION
+// =============================================
+
+function selectDestinationAt(x, y) {
+    const station = stations.find(item => {
+        const point = nodes[item.node];
+
+        return Math.hypot(
+            point.x - x,
+            point.y - y
+        ) <= 28;
+    });
+
+    if (!station) return false;
+
+    const selectedTrain = trains.find(train =>
+        train.id === game.selectedTrainId && train.active
+    );
+
+    if (!selectedTrain) {
+        game.message = "Select a train first.";
+        return true;
+    }
+
+    assignDestination(selectedTrain, station);
+
+    return true;
+}
+
+// =============================================
+// 35. HANDLE CANVAS CLICK
+// =============================================
 
 function handleCanvasClick(event) {
     const rect = canvas.getBoundingClientRect();
 
-    // Convert browser coordinates into Canvas coordinates.
-    const scaleX = GAME_CONFIG.width / rect.width;
-    const scaleY = GAME_CONFIG.height / rect.height;
+    const scaleX = CONFIG.width / rect.width;
+    const scaleY = CONFIG.height / rect.height;
 
-    const mouseX = (event.clientX - rect.left) * scaleX;
-    const mouseY = (event.clientY - rect.top) * scaleY;
+    const x = (event.clientX - rect.left) * scaleX;
+    const y = (event.clientY - rect.top) * scaleY;
 
-    // Horizontal route selection
-    if (isInsideButton(mouseX, mouseY, controls.horizontal)) {
-        junction.selectedRoute = "horizontal";
-        console.log("J1 route selected: Horizontal");
-        return;
-    }
+    if (handleControlClick(x, y)) return;
 
-    // Vertical route selection
-    if (isInsideButton(mouseX, mouseY, controls.vertical)) {
-        junction.selectedRoute = "vertical";
-        console.log("J1 route selected: Vertical");
-        return;
-    }
+    // Clicking a train selects it.
+    if (selectTrainAt(x, y)) return;
 
-    // Signal switching
-    const signalDistance = Math.hypot(
-        mouseX - controls.signal.x,
-        mouseY - controls.signal.y
-    );
-
-    if (signalDistance <= controls.signal.radius + 8) {
-        junction.signalGreen = !junction.signalGreen;
-
-        console.log(
-            junction.signalGreen
-                ? "J1 signal changed to GREEN"
-                : "J1 signal changed to RED"
-        );
-
-        return;
-    }
-
-    // Direction change control
-    if (isInsideButton(mouseX, mouseY, controls.reverse)) {
-        if (junction.occupiedBy !== null) {
-            console.log("Wait until the junction is clear.");
-            return;
-        }
-
-        if (!junction.signalGreen) {
-            console.log("Set the signal to GREEN before arming reverse.");
-            return;
-        }
-
-        junction.reverseNextTrain = !junction.reverseNextTrain;
-
-        console.log(
-            junction.reverseNextTrain
-                ? "Reverse direction armed."
-                : "Reverse direction cancelled."
-        );
-
-        return;
-    }
-
-    // Clicking the junction itself gives feedback.
-    const junctionDistance = Math.hypot(
-        mouseX - junction.x,
-        mouseY - junction.y
-    );
-
-    if (junctionDistance <= 40) {
-        console.log(
-            junction.occupiedBy
-                ? `Junction occupied by ${junction.occupiedBy}`
-                : "Junction J1 is clear."
-        );
-    }
+    // Clicking a station assigns its destination.
+    if (selectDestinationAt(x, y)) return;
 }
 
 canvas.addEventListener("click", handleCanvasClick);
 
-// ==========================================
-// 27. GAME LOOP
-// ==========================================
+// =============================================
+// 36. CANVAS RESPONSIVE SCALING
+// =============================================
+
+function resizeCanvas() {
+    const availableWidth = canvas.parentElement.clientWidth;
+    const scale = Math.min(availableWidth / CONFIG.width, 1);
+
+    canvas.style.width = `${CONFIG.width * scale}px`;
+    canvas.style.height = `${CONFIG.height * scale}px`;
+}
+
+// =============================================
+// 37. GAME LOOP
+// =============================================
 
 function gameLoop(timestamp) {
-    if (!game.running) return;
-
     if (game.lastTime === 0) {
         game.lastTime = timestamp;
     }
 
-    game.deltaTime = (timestamp - game.lastTime) / 1000;
-
-    // Prevent unusually large frame jumps.
-    game.deltaTime = Math.min(game.deltaTime, 0.05);
+    game.deltaTime = Math.min(
+        (timestamp - game.lastTime) / 1000,
+        0.05
+    );
 
     game.lastTime = timestamp;
 
@@ -1086,20 +1315,23 @@ function gameLoop(timestamp) {
     requestAnimationFrame(gameLoop);
 }
 
-// ==========================================
-// 28. WINDOW RESIZE
-// ==========================================
+// =============================================
+// 38. START GAME
+// =============================================
 
 window.addEventListener("resize", resizeCanvas);
 
-// ==========================================
-// 29. START GAME
-// ==========================================
-
 window.addEventListener("DOMContentLoaded", () => {
     try {
-        initializeGame();
-        console.log("G0084 Phase 5 initialized successfully.");
+        canvas.width = CONFIG.width;
+        canvas.height = CONFIG.height;
+
+        resizeCanvas();
+        initializeTrains();
+
+        console.log("G0084 Phase 6 started successfully.");
+
+        requestAnimationFrame(gameLoop);
     } catch (error) {
         console.error("Game initialization failed:", error);
     }
