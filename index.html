@@ -11,89 +11,67 @@
 
 <header class="main-header">
     <div>
-        <h1>🚆 G0084: Train Network</h1>
-        <p>Plan routes. Control signals. Deliver trains safely.</p>
+        <h1>🚆 G0084 – Train Network</h1>
+        <p>Railway Traffic Management Game</p>
     </div>
-    <span class="phase-badge">PHASE 12 · ROUTE CHALLENGES</span>
+    <span class="phase-badge">PHASE 13</span>
 </header>
 
 <section class="hud-dashboard">
     <div class="hud-card">
-        <span>⭐ Score</span>
+        <span>Score</span>
         <strong id="scoreValue">0</strong>
     </div>
     <div class="hud-card">
-        <span>⏱ Time Left</span>
+        <span>Time Remaining</span>
         <strong id="timerValue">05:00</strong>
     </div>
     <div class="hud-card">
-        <span>📦 Delivered</span>
-        <strong id="deliveredValue">0</strong>
+        <span>Delivered</span>
+        <strong id="deliveredValue">0 / 3</strong>
     </div>
     <div class="hud-card">
-        <span>🚆 Active Trains</span>
+        <span>Active Trains</span>
         <strong id="activeValue">3</strong>
     </div>
     <div class="hud-card">
-        <span>⚠ Delayed</span>
+        <span>Delayed Trains</span>
         <strong id="delayedValue">0</strong>
     </div>
     <div class="hud-card">
-        <span>🚨 Collisions</span>
+        <span>Collision Events</span>
         <strong id="collisionValue">0</strong>
     </div>
 </section>
 
-<section class="status-dashboard">
-    <div>
-        <span>LEVEL</span>
-        <strong id="levelValue">1</strong>
+<section class="objective-panel">
+    <div class="objective-heading">
+        <h2>🎯 Level 1 Objective</h2>
+        <strong id="objectiveText">Deliver 3 trains safely</strong>
     </div>
-    <div>
-        <span>GAME STATUS</span>
-        <strong id="statusValue" class="status-running">RUNNING</strong>
+
+    <div class="progress-track">
+        <div id="objectiveProgress" class="progress-fill"></div>
     </div>
-    <div class="event-status">
-        <span>EVENT</span>
-        <strong id="eventValue">Select a train to begin.</strong>
+
+    <div class="objective-footer">
+        <span id="progressText">Completed: 0 / 3</span>
+        <span id="remainingText">Remaining: 3</span>
     </div>
 </section>
 
-<section class="beginner-guide">
-    <div class="guide-heading">
-        <div>
-            <h2>🎓 Level 1 – Route Challenges</h2>
-            <p>Complete three deliveries by planning routes and managing railway signals.</p>
-        </div>
-        <span class="beginner-tag">BEGINNER LEVEL</span>
+<section class="status-dashboard">
+    <div class="status-card">
+        <span>Level</span>
+        <strong id="levelValue">1</strong>
     </div>
-
-    <div class="challenge-steps">
-        <div class="challenge-step">
-            <strong>01 · Select Train</strong>
-            <span>Click a train on the railway map.</span>
-        </div>
-        <div class="challenge-step">
-            <strong>02 · Choose Destination</strong>
-            <span>Click a different station to assign its route.</span>
-        </div>
-        <div class="challenge-step">
-            <strong>03 · Check Route</strong>
-            <span>Read the selected train's route instructions.</span>
-        </div>
-        <div class="challenge-step">
-            <strong>04 · Control Junctions</strong>
-            <span>Set the required route and manage signals.</span>
-        </div>
-        <div class="challenge-step">
-            <strong>05 · Deliver Trains</strong>
-            <span>Deliver 3 trains safely before time runs out.</span>
-        </div>
+    <div class="status-card">
+        <span>Game Status</span>
+        <strong id="statusValue" class="status-running">RUNNING</strong>
     </div>
-
-    <div class="objective-row">
-        <span>LEVEL OBJECTIVE</span>
-        <strong id="levelObjective">Deliver 3 trains safely (0/3)</strong>
+    <div class="status-card event-card">
+        <span>Latest Event</span>
+        <strong id="eventValue">Manage your trains safely.</strong>
     </div>
 </section>
 
@@ -102,39 +80,35 @@
         <h3>Junction J1</h3>
         <p>Signal: <strong id="j1SignalValue">GREEN</strong></p>
         <p>Route: <strong id="j1RouteValue">HORIZONTAL</strong></p>
-        <p>Status: <strong id="j1OccupancyValue">CLEAR</strong></p>
+        <p>Occupancy: <strong id="j1OccupancyValue">CLEAR</strong></p>
     </div>
 
     <div class="signal-card">
         <h3>Junction J2</h3>
         <p>Signal: <strong id="j2SignalValue">GREEN</strong></p>
         <p>Route: <strong id="j2RouteValue">HORIZONTAL</strong></p>
-        <p>Status: <strong id="j2OccupancyValue">CLEAR</strong></p>
+        <p>Occupancy: <strong id="j2OccupancyValue">CLEAR</strong></p>
+    </div>
+</section>
+
+<section class="beginner-guide">
+    <h2>Level 1 – Route Challenge Instructions</h2>
+    <div class="instruction-grid">
+        <div><strong>01. Select Train</strong><p>Click a train on the railway map.</p></div>
+        <div><strong>02. Choose Destination</strong><p>Click a station to assign its destination.</p></div>
+        <div><strong>03. Manage Signals</strong><p>Use red, yellow and green signals carefully.</p></div>
+        <div><strong>04. Control Routes</strong><p>Select the correct route at each junction.</p></div>
+        <div><strong>05. Complete Objective</strong><p>Deliver three trains without a collision.</p></div>
     </div>
 </section>
 
 <main class="game-layout">
-    <section class="game-panel">
-        <div class="canvas-heading">
-            <h2>Railway Network Map</h2>
-            <span>Click trains and stations to plan routes</span>
-        </div>
-
-        <div class="canvas-wrapper">
-            <canvas id="gameCanvas" width="1200" height="650"></canvas>
-        </div>
+    <section class="game-board">
+        <canvas id="gameCanvas" width="1200" height="650"></canvas>
 
         <div class="game-buttons">
-            <button id="pauseBtn" class="secondary-button">Pause</button>
-            <button id="restartBtn" class="danger-button">Restart Level</button>
-        </div>
-
-        <div class="legend">
-            <span><i class="legend-dot express"></i> Express</span>
-            <span><i class="legend-dot passenger"></i> Passenger</span>
-            <span><i class="legend-dot cargo"></i> Cargo</span>
-            <span><i class="legend-dot red"></i> Red Signal</span>
-            <span><i class="legend-dot green"></i> Green Signal</span>
+            <button id="pauseBtn">Pause</button>
+            <button id="restartBtn" class="secondary-button">Retry Level 1</button>
         </div>
     </section>
 
@@ -142,6 +116,24 @@
         <h2>Railway Controls</h2>
 
         <section class="control-section">
+            <h3>Junction J1 Signal</h3>
+            <button data-signal="J1">Change J1 Signal</button>
+            <div class="route-buttons">
+                <button data-route="J1" data-value="horizontal">Horizontal</button>
+                <button data-route="J1" data-value="vertical">Vertical</button>
+            </div>
+        </section>
+
+        <section class="control-section">
+            <h3>Junction J2 Signal</h3>
+            <button data-signal="J2">Change J2 Signal</button>
+            <div class="route-buttons">
+                <button data-route="J2" data-value="horizontal">Horizontal</button>
+                <button data-route="J2" data-value="vertical">Vertical</button>
+            </div>
+        </section>
+
+        <section class="control-section selected-info">
             <h3>Selected Train</h3>
             <p id="selectedTrain">Select a train on the map.</p>
             <p id="destinationInfo">Destination: —</p>
@@ -154,46 +146,65 @@
         </section>
 
         <section class="control-section">
-            <h3>Junction J1</h3>
-            <p>Choose the route required by the selected train.</p>
-            <div class="button-group">
-                <button data-route="J1" data-value="horizontal">Horizontal</button>
-                <button data-route="J1" data-value="vertical">Vertical</button>
-            </div>
-            <button class="signal-button" data-signal="J1">Change J1 Signal</button>
-        </section>
-
-        <section class="control-section">
-            <h3>Junction J2</h3>
-            <p>Set the route before the train reaches the junction.</p>
-            <div class="button-group">
-                <button data-route="J2" data-value="horizontal">Horizontal</button>
-                <button data-route="J2" data-value="vertical">Vertical</button>
-            </div>
-            <button class="signal-button" data-signal="J2">Change J2 Signal</button>
-        </section>
-
-        <section class="control-section instructions">
-            <h3>Signal Instructions</h3>
-            <p><strong class="red-text">RED:</strong> Train must stop.</p>
-            <p><strong class="yellow-text">YELLOW:</strong> Proceed cautiously at reduced speed.</p>
-            <p><strong class="green-text">GREEN:</strong> Proceed if the route is correct and the junction is clear.</p>
-            <p class="small-note">Signals cycle: Red → Yellow → Green → Red.</p>
-        </section>
-
-        <section class="control-section route-help">
-            <h3>Route Planning Tips</h3>
-            <p>• A train follows the route assigned to it.</p>
-            <p>• Check every junction on its route.</p>
-            <p>• A junction can only be reserved by one train at a time.</p>
-            <p>• Change a junction route when it is clear.</p>
-            <p>• Avoid conflicting train movements.</p>
+            <h3>Scoring Rules</h3>
+            <p>Safe delivery: +100 points</p>
+            <p>On-time bonus: +50 points</p>
+            <p>Delay penalty: Up to -50 points</p>
+            <p>Collision: Level failure</p>
         </section>
     </aside>
 </main>
 
+<!-- LEVEL 1 VICTORY SCREEN -->
+<section id="victoryPanel" class="result-overlay hidden">
+    <div class="result-card victory-card">
+        <div class="result-icon">🏆</div>
+        <h2>LEVEL 1 COMPLETE!</h2>
+        <p class="result-subtitle">You successfully completed all delivery objectives.</p>
+
+        <div class="result-score">
+            <span>FINAL SCORE</span>
+            <strong id="finalScoreValue">0</strong>
+        </div>
+
+        <div class="result-grid">
+            <div><span>Successful Deliveries</span><strong id="resultDelivered">0 / 3</strong></div>
+            <div><span>On-Time Deliveries</span><strong id="resultOnTime">0</strong></div>
+            <div><span>Delayed Trains</span><strong id="resultDelayed">0</strong></div>
+            <div><span>Collision Events</span><strong id="resultCollisions">0</strong></div>
+            <div><span>Total Delay</span><strong id="resultDelayTime">0s</strong></div>
+            <div><span>Time Remaining</span><strong id="resultTime">00:00</strong></div>
+        </div>
+
+        <div class="score-breakdown">
+            <p>Delivery Points: <strong id="deliveryPointsValue">0</strong></p>
+            <p>On-Time Bonuses: <strong id="onTimeBonusValue">0</strong></p>
+            <p>Delay Penalties: <strong id="delayPenaltyValue">0</strong></p>
+        </div>
+
+        <div class="result-actions">
+            <button id="nextLevelBtn">Proceed to Level 2 →</button>
+            <button id="retryVictoryBtn" class="secondary-button">Retry Level 1</button>
+        </div>
+    </div>
+</section>
+
+<!-- LEVEL 2 UNLOCK SCREEN -->
+<section id="level2Panel" class="result-overlay hidden">
+    <div class="result-card level2-card">
+        <div class="result-icon">🔓</div>
+        <h2>LEVEL 2 UNLOCKED!</h2>
+        <p>You have successfully completed Level 1.</p>
+        <p class="level2-message">
+            The next railway challenge is unlocked.
+            Level 2 gameplay will be introduced in the next phase.
+        </p>
+        <button id="backToVictoryBtn">Back to Level 1 Results</button>
+    </div>
+</section>
+
 <footer>
-    <p>G0084 Train Network · Phase 12 · Level 1 Route Challenges</p>
+    <p>G0084 – Train Network | Phase 13 – Level 1 Completion System</p>
 </footer>
 
 <script src="script.js"></script>
