@@ -1,7 +1,7 @@
 
 /* =====================================
    G0084: TRAIN NETWORK
-   PHASE 3 - TRAIN SPRITE CREATION
+   PHASE 4 - TRAIN MOVEMENT SYSTEM
 ===================================== */
 
 * {
@@ -13,10 +13,7 @@
 body {
     min-height: 100vh;
     font-family: Arial, sans-serif;
-
-    background:
-        radial-gradient(circle at top, #233c4c, #101820 75%);
-
+    background: radial-gradient(circle at top, #233c4c, #101820 75%);
     color: white;
 
     display: flex;
@@ -31,8 +28,6 @@ body {
     max-width: 1250px;
 }
 
-/* HEADER */
-
 .game-header {
     display: flex;
     justify-content: space-between;
@@ -42,7 +37,6 @@ body {
     margin-bottom: 12px;
 
     background: #1b2b38;
-
     border: 1px solid #354d5e;
     border-radius: 10px;
 }
@@ -61,46 +55,32 @@ body {
 .phase-label {
     background: #d99527;
     color: #17232c;
-
     padding: 8px 14px;
     border-radius: 6px;
-
     font-size: 12px;
     font-weight: bold;
 }
 
-/* GAME AREA */
-
 .game-area {
     width: 100%;
-
     background: #527c43;
-
     border: 3px solid #405c6c;
     border-radius: 10px;
-
     overflow: hidden;
-
     box-shadow: 0 12px 35px rgba(0, 0, 0, 0.4);
 }
-
-/* CANVAS */
 
 canvas {
     display: block;
     width: 100%;
     height: auto;
-
     background: #527c43;
 }
-
-/* FOOTER */
 
 .game-footer {
     display: flex;
     justify-content: space-between;
     gap: 10px;
-
     padding: 14px 5px;
 
     color: #91a8b8;
@@ -108,10 +88,7 @@ canvas {
     letter-spacing: 1px;
 }
 
-/* RESPONSIVE */
-
 @media (max-width: 768px) {
-
     body {
         padding: 8px;
         align-items: flex-start;
@@ -141,13 +118,7 @@ canvas {
 }
 
 @media (max-width: 450px) {
-
     .game-header h1 {
         font-size: 16px;
     }
-
-    .game-header p {
-        font-size: 10px;
-    }
-
 }

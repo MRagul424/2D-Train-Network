@@ -3,7 +3,7 @@
 
 /* =========================================
    G0084: TRAIN NETWORK
-   PHASE 3 - TRAIN SPRITE CREATION
+   PHASE 4 - TRAIN MOVEMENT SYSTEM
 ========================================= */
 
 
@@ -31,7 +31,10 @@ if (!ctx) {
 const GAME_CONFIG = {
     width: 1200,
     height: 650,
-    backgroundColor: "#527c43"
+    backgroundColor: "#527c43",
+
+    spawnInterval: 8,
+    maxActiveTrains: 3
 };
 
 
@@ -44,12 +47,18 @@ const game = {
     lastTime: 0,
     deltaTime: 0,
     elapsedTime: 0,
-    frameCount: 0
+    frameCount: 0,
+
+    spawnTimer: 0,
+    nextTrainId: 4,
+
+    deliveredTrains: 0,
+    totalSpawned: 3
 };
 
 
 /* =========================================
-   4. RAILWAY NETWORK DATA
+   4. RAILWAY NETWORK
 ========================================= */
 
 const railway = {
@@ -59,128 +68,207 @@ const railway = {
     verticalTracks: [300, 600, 900],
 
     stations: [
-        {
-            name: "NORTH STATION",
-            x: 105,
-            y: 145
-        },
-        {
-            name: "CENTRAL STATION",
-            x: 475,
-            y: 480
-        },
-        {
-            name: "SOUTH STATION",
-            x: 1000,
-            y: 145
-        }
+        { name: "NORTH STATION", x: 105, y: 145 },
+        { name: "CENTRAL STATION", x: 475, y: 480 },
+        { name: "SOUTH STATION", x: 1000, y: 145 }
     ],
 
     trees: [
-        [60, 100],
-        [220, 100],
-        [420, 100],
-        [760, 100],
-        [1100, 100],
-        [100, 350],
-        [450, 350],
-        [760, 350],
+        [60, 100], [220, 100], [420, 100],
+        [760, 100], [1100, 100],
+        [100, 350], [450, 350], [760, 350],
         [1100, 350],
-        [60, 550],
-        [220, 560],
-        [430, 560],
-        [780, 560],
-        [1080, 560]
+        [60, 550], [220, 560], [430, 560],
+        [780, 560], [1080, 560]
     ],
 
     bushes: [
-        [160, 310],
-        [500, 100],
-        [700, 310],
-        [1050, 310],
-        [400, 550],
-        [1100, 540]
+        [160, 310], [500, 100], [700, 310],
+        [1050, 310], [400, 550], [1100, 540]
     ]
 
 };
 
 
 /* =========================================
-   5. TRAIN CONFIGURATION
+   5. ROUTE CONFIGURATION
 ========================================= */
 
-// Every train has independent properties.
+// All routes use the existing railway track
+// center coordinates.
 
-const trains = [
+const routes = [
 
     {
-        id: "T01",
-        name: "EXPRESS",
-        type: "express",
-
-        x: 185,
-        y: 220,
-
+        id: "ROUTE-01",
+        name: "North Express Route",
         orientation: "horizontal",
 
-        length: 108,
-        width: 34,
+        startX: 100,
+        startY: 220,
+
+        destinationX: 1120,
+        destinationY: 220,
+
+        direction: 1,
+        trainType: "express",
+        speed: 105,
 
         primaryColor: "#c93636",
         secondaryColor: "#8e2020",
-        windowColor: "#a8e5f5",
-
-        speed: 0,
-        active: true
+        windowColor: "#a8e5f5"
     },
 
     {
-        id: "T02",
-        name: "PASSENGER",
-        type: "passenger",
+        id: "ROUTE-02",
+        name: "Central Vertical Route",
+        orientation: "vertical",
 
-        x: 750,
-        y: 450,
+        startX: 900,
+        startY: 100,
 
-        orientation: "horizontal",
+        destinationX: 900,
+        destinationY: 560,
 
-        length: 108,
-        width: 34,
+        direction: 1,
+        trainType: "passenger",
+        speed: 80,
 
         primaryColor: "#277ac4",
         secondaryColor: "#164e83",
-        windowColor: "#b5e9fa",
-
-        speed: 0,
-        active: true
+        windowColor: "#b5e9fa"
     },
 
     {
-        id: "T03",
-        name: "CARGO",
-        type: "cargo",
+        id: "ROUTE-03",
+        name: "South Cargo Route",
+        orientation: "horizontal",
 
-        x: 600,
-        y: 335,
+        startX: 100,
+        startY: 450,
 
-        orientation: "vertical",
+        destinationX: 1120,
+        destinationY: 450,
 
-        length: 108,
-        width: 34,
+        direction: 1,
+        trainType: "cargo",
+        speed: 65,
 
         primaryColor: "#e5a329",
         secondaryColor: "#a56b13",
-        windowColor: "#b8e5ee",
-
-        speed: 0,
-        active: true
+        windowColor: "#b8e5ee"
     }
 
 ];
 
 
 /* =========================================
-   6. CANVAS CONFIGURATION
+   6. TRAIN DATA
+========================================= */
+
+const trains = [];
+
+
+/* =========================================
+   7. INITIAL TRAIN SPAWNING
+========================================= */
+
+function createTrain(route) {
+
+    return {
+
+        id: "T" + String(game.nextTrainId++).padStart(2, "0"),
+
+        name: route.trainType.toUpperCase(),
+
+        type: route.trainType,
+
+        routeId: route.id,
+
+        x: route.startX,
+        y: route.startY,
+
+        orientation: route.orientation,
+
+        direction: route.direction,
+
+        destinationX: route.destinationX,
+        destinationY: route.destinationY,
+
+        length: 108,
+        width: 34,
+
+        speed: route.speed,
+
+        primaryColor: route.primaryColor,
+        secondaryColor: route.secondaryColor,
+        windowColor: route.windowColor,
+
+        active: true,
+
+        delivered: false
+
+    };
+
+}
+
+
+function initializeTrains() {
+
+    routes.forEach(route => {
+
+        const train = createTrain(route);
+
+        trains.push(train);
+
+    });
+
+    game.totalSpawned = trains.length;
+
+}
+
+
+/* =========================================
+   8. SPAWN SYSTEM
+========================================= */
+
+function spawnTrain() {
+
+    if (trains.filter(train => train.active).length >=
+        GAME_CONFIG.maxActiveTrains) {
+
+        return;
+
+    }
+
+    // Find a route that does not currently
+    // have an active train.
+
+    const availableRoute = routes.find(route => {
+
+        return !trains.some(train =>
+            train.active && train.routeId === route.id
+        );
+
+    });
+
+    if (!availableRoute) return;
+
+    const train = createTrain(availableRoute);
+
+    trains.push(train);
+
+    game.totalSpawned++;
+
+    console.log(
+        `${train.id} spawned on ${availableRoute.name}`
+    );
+
+}
+
+
+/* =========================================
+   9. CANVAS CONFIGURATION
 ========================================= */
 
 function configureCanvas() {
@@ -192,10 +280,6 @@ function configureCanvas() {
 
 }
 
-
-/* =========================================
-   7. RESPONSIVE SCALING
-========================================= */
 
 function resizeCanvas() {
 
@@ -218,30 +302,36 @@ function resizeCanvas() {
 
 
 /* =========================================
-   8. GAME INITIALIZATION
+   10. GAME INITIALIZATION
 ========================================= */
 
 function initializeGame() {
 
-    console.log("G0084: Train Network Initializing...");
+    console.log("G0084: Initializing Phase 4...");
 
     configureCanvas();
 
+    initializeTrains();
+
     game.running = true;
+
     game.lastTime = 0;
+
     game.elapsedTime = 0;
+
     game.frameCount = 0;
+
+    game.spawnTimer = 0;
 
     requestAnimationFrame(gameLoop);
 
-    console.log("Railway Environment Loaded!");
-    console.log("Train Sprites Loaded:", trains.length);
+    console.log("Train Movement System Ready!");
 
 }
 
 
 /* =========================================
-   9. UPDATE FUNCTION
+   11. UPDATE FUNCTION
 ========================================= */
 
 function update(deltaTime) {
@@ -250,22 +340,185 @@ function update(deltaTime) {
 
     game.elapsedTime += deltaTime;
 
-    /*
-       Future Phase Features:
+    updateTrainMovement(deltaTime);
 
-       - Train movement
-       - Speed control
-       - Railway signals
-       - Train collision detection
-       - Route switching
-       - Traffic management
-    */
+    updateTrainSpawning(deltaTime);
+
+    updateTrainCount();
 
 }
 
 
 /* =========================================
-   10. DRAW FUNCTION
+   12. TRAIN MOVEMENT
+========================================= */
+
+function updateTrainMovement(deltaTime) {
+
+    trains.forEach(train => {
+
+        if (!train.active) return;
+
+        const movement = train.speed * deltaTime;
+
+        if (train.orientation === "horizontal") {
+
+            train.x += movement * train.direction;
+
+            // Keep the train on its assigned track.
+
+            train.y = train.destinationY;
+
+        }
+
+        else if (train.orientation === "vertical") {
+
+            train.y += movement * train.direction;
+
+            train.x = train.destinationX;
+
+        }
+
+        checkDestination(train);
+
+    });
+
+}
+
+
+/* =========================================
+   13. DESTINATION DETECTION
+========================================= */
+
+function checkDestination(train) {
+
+    let reachedDestination = false;
+
+    if (train.orientation === "horizontal") {
+
+        if (train.direction === 1) {
+
+            reachedDestination =
+                train.x >= train.destinationX;
+
+        } else {
+
+            reachedDestination =
+                train.x <= train.destinationX;
+
+        }
+
+    }
+
+    else if (train.orientation === "vertical") {
+
+        if (train.direction === 1) {
+
+            reachedDestination =
+                train.y >= train.destinationY;
+
+        } else {
+
+            reachedDestination =
+                train.y <= train.destinationY;
+
+        }
+
+    }
+
+    if (reachedDestination) {
+
+        deliverTrain(train);
+
+    }
+
+}
+
+
+/* =========================================
+   14. TRAIN DELIVERY
+========================================= */
+
+function deliverTrain(train) {
+
+    if (!train.active) return;
+
+    // Snap to destination.
+
+    train.x = train.destinationX;
+
+    train.y = train.destinationY;
+
+    train.active = false;
+
+    train.delivered = true;
+
+    game.deliveredTrains++;
+
+    console.log(
+        `${train.id} successfully delivered!`
+    );
+
+}
+
+
+/* =========================================
+   15. REMOVE DELIVERED TRAINS
+========================================= */
+
+function removeDeliveredTrains() {
+
+    for (let i = trains.length - 1; i >= 0; i--) {
+
+        if (trains[i].delivered) {
+
+            trains.splice(i, 1);
+
+        }
+
+    }
+
+}
+
+
+/* =========================================
+   16. TRAIN SPAWNING TIMER
+========================================= */
+
+function updateTrainSpawning(deltaTime) {
+
+    game.spawnTimer += deltaTime;
+
+    if (game.spawnTimer >= GAME_CONFIG.spawnInterval) {
+
+        game.spawnTimer = 0;
+
+        spawnTrain();
+
+    }
+
+    // Remove completed trains.
+
+    removeDeliveredTrains();
+
+}
+
+
+/* =========================================
+   17. ACTIVE TRAIN COUNT
+========================================= */
+
+function updateTrainCount() {
+
+    game.activeTrainCount = trains.filter(
+        train => train.active
+    ).length;
+
+}
+
+
+/* =========================================
+   18. DRAW FUNCTION
 ========================================= */
 
 function draw() {
@@ -289,8 +542,6 @@ function draw() {
 
     drawJunctions();
 
-    // Draw all trains
-
     drawAllTrains();
 
     drawGameHeader();
@@ -301,7 +552,7 @@ function draw() {
 
 
 /* =========================================
-   11. BACKGROUND
+   19. BACKGROUND
 ========================================= */
 
 function drawBackground() {
@@ -332,7 +583,7 @@ function drawBackground() {
 
 
 /* =========================================
-   12. GRASS TEXTURE
+   20. GRASS TEXTURE
 ========================================= */
 
 function drawGrassTexture() {
@@ -356,7 +607,7 @@ function drawGrassTexture() {
 
 
 /* =========================================
-   13. RAILWAY NETWORK
+   21. RAILWAY NETWORK
 ========================================= */
 
 function drawRailwayNetwork() {
@@ -371,10 +622,6 @@ function drawRailwayNetwork() {
 
 }
 
-
-/* =========================================
-   14. HORIZONTAL TRACK
-========================================= */
 
 function drawHorizontalTrack(y) {
 
@@ -414,10 +661,6 @@ function drawHorizontalTrack(y) {
 
 }
 
-
-/* =========================================
-   15. VERTICAL TRACK
-========================================= */
 
 function drawVerticalTrack(x) {
 
@@ -459,7 +702,7 @@ function drawVerticalTrack(x) {
 
 
 /* =========================================
-   16. TRACK RAILS
+   22. RAILS
 ========================================= */
 
 function drawHorizontalRails(startX, endX, y) {
@@ -516,10 +759,6 @@ function drawVerticalRails(x, startY, endY) {
 }
 
 
-/* =========================================
-   17. TRACK CHECKING
-========================================= */
-
 function isNearVerticalTrack(x) {
 
     return railway.verticalTracks.some(
@@ -539,7 +778,7 @@ function isNearHorizontalTrack(y) {
 
 
 /* =========================================
-   18. RAILWAY SURROUNDINGS
+   23. SURROUNDINGS
 ========================================= */
 
 function drawRailwaySurroundings() {
@@ -555,25 +794,13 @@ function drawRailwaySurroundings() {
 }
 
 
-/* =========================================
-   19. TREE DRAWING
-========================================= */
-
 function drawTree(x, y) {
 
     ctx.fillStyle = "rgba(0,0,0,0.2)";
 
     ctx.beginPath();
 
-    ctx.ellipse(
-        x + 4,
-        y + 14,
-        19,
-        10,
-        0,
-        0,
-        Math.PI * 2
-    );
+    ctx.ellipse(x + 4, y + 14, 19, 10, 0, 0, Math.PI * 2);
 
     ctx.fill();
 
@@ -608,10 +835,6 @@ function drawTree(x, y) {
 }
 
 
-/* =========================================
-   20. BUSH DRAWING
-========================================= */
-
 function drawBush(x, y) {
 
     ctx.fillStyle = "#285b31";
@@ -630,7 +853,7 @@ function drawBush(x, y) {
 
 
 /* =========================================
-   21. STATIONS
+   24. STATIONS
 ========================================= */
 
 function drawStations() {
@@ -654,8 +877,6 @@ function drawStation(x, y, name) {
 
     ctx.fillRect(x - 7, y + 86, 150, 24);
 
-    // Platform
-
     ctx.fillStyle = "#b5b8b5";
 
     ctx.fillRect(x - 10, y + 60, 150, 22);
@@ -668,13 +889,9 @@ function drawStation(x, y, name) {
 
     ctx.fillRect(x - 8, y + 77, 146, 3);
 
-    // Station building
-
     ctx.fillStyle = "#d9d1b8";
 
     ctx.fillRect(x, y, 105, 55);
-
-    // Roof
 
     ctx.fillStyle = "#9d4d35";
 
@@ -684,21 +901,15 @@ function drawStation(x, y, name) {
 
     ctx.fillRect(x, y - 7, 105, 4);
 
-    // Door
-
     ctx.fillStyle = "#60422d";
 
     ctx.fillRect(x + 43, y + 25, 20, 30);
-
-    // Windows
 
     ctx.fillStyle = "#77b7c8";
 
     ctx.fillRect(x + 12, y + 15, 23, 17);
 
     ctx.fillRect(x + 70, y + 15, 23, 17);
-
-    // Station board
 
     ctx.fillStyle = "#18384b";
 
@@ -712,8 +923,6 @@ function drawStation(x, y, name) {
 
     ctx.fillText(name, x + 55, y - 14);
 
-    // Bench
-
     ctx.fillStyle = "#80542e";
 
     ctx.fillRect(x + 15, y + 88, 25, 5);
@@ -726,7 +935,7 @@ function drawStation(x, y, name) {
 
 
 /* =========================================
-   22. JUNCTIONS
+   25. JUNCTIONS
 ========================================= */
 
 function drawJunctions() {
@@ -778,10 +987,8 @@ function drawJunction(x, y) {
 
 
 /* =========================================
-   23. TRAIN RENDERING SYSTEM
+   26. TRAIN RENDERING
 ========================================= */
-
-// Draw all active trains.
 
 function drawAllTrains() {
 
@@ -796,19 +1003,13 @@ function drawAllTrains() {
 }
 
 
-/* =========================================
-   24. MAIN TRAIN FUNCTION
-========================================= */
-
 function drawTrain(train) {
 
     ctx.save();
 
-    // Move origin to train position.
-
     ctx.translate(train.x, train.y);
 
-    // Support horizontal and vertical trains.
+    // Vertical train rotation.
 
     if (train.orientation === "vertical") {
 
@@ -816,7 +1017,7 @@ function drawTrain(train) {
 
     }
 
-    // Soft shadow.
+    // Soft train shadow.
 
     ctx.shadowColor = "rgba(0,0,0,0.45)";
 
@@ -826,11 +1027,7 @@ function drawTrain(train) {
 
     ctx.shadowOffsetY = 4;
 
-    // Draw train body.
-
     drawTrainBody(train);
-
-    // Remove shadow for details.
 
     ctx.shadowColor = "transparent";
 
@@ -840,19 +1037,11 @@ function drawTrain(train) {
 
     ctx.shadowOffsetY = 0;
 
-    // Draw wheels.
-
     drawTrainWheels(train);
-
-    // Draw windows.
 
     drawTrainWindows(train);
 
-    // Draw front section.
-
     drawTrainFront(train);
-
-    // Draw train identification.
 
     drawTrainLabel(train);
 
@@ -862,21 +1051,16 @@ function drawTrain(train) {
 
 
 /* =========================================
-   25. TRAIN BODY
+   27. TRAIN BODY
 ========================================= */
 
 function drawTrainBody(train) {
 
-    const length = train.length;
-    const width = train.width;
-
-    // Main body gradient.
-
     const gradient = ctx.createLinearGradient(
         0,
-        -width / 2,
+        -train.width / 2,
         0,
-        width / 2
+        train.width / 2
     );
 
     gradient.addColorStop(0, "#ffffff");
@@ -890,16 +1074,14 @@ function drawTrainBody(train) {
     ctx.fillStyle = gradient;
 
     roundRect(
-        -length / 2,
-        -width / 2,
-        length,
-        width,
+        -train.length / 2,
+        -train.width / 2,
+        train.length,
+        train.width,
         8
     );
 
     ctx.fill();
-
-    // Body outline.
 
     ctx.strokeStyle = train.secondaryColor;
 
@@ -907,33 +1089,65 @@ function drawTrainBody(train) {
 
     ctx.stroke();
 
-    // Roof center strip.
-
     ctx.fillStyle = "rgba(255,255,255,0.15)";
 
     roundRect(
-        -length / 2 + 9,
-        -width / 2 + 3,
-        length - 18,
-        width - 6,
+        -train.length / 2 + 9,
+        -train.width / 2 + 3,
+        train.length - 18,
+        train.width - 6,
         5
     );
 
     ctx.fill();
 
-    // Type-specific body details.
-
     if (train.type === "express") {
 
-        drawExpressDetails(train);
+        ctx.fillStyle = "#f4f4f4";
 
-    } else if (train.type === "passenger") {
+        ctx.fillRect(-35, -2, 63, 4);
 
-        drawPassengerDetails(train);
+    }
 
-    } else if (train.type === "cargo") {
+    if (train.type === "passenger") {
 
-        drawCargoDetails(train);
+        ctx.fillStyle = "#174e83";
+
+        roundRect(-36, -12, 68, 24, 4);
+
+        ctx.fill();
+
+        ctx.strokeStyle = "#d8ecff";
+
+        [-22, 0, 22].forEach(x => {
+
+            ctx.beginPath();
+
+            ctx.moveTo(x, -11);
+
+            ctx.lineTo(x, 11);
+
+            ctx.stroke();
+
+        });
+
+    }
+
+    if (train.type === "cargo") {
+
+        [-32, -10, 12].forEach(x => {
+
+            ctx.fillStyle = "#bc791c";
+
+            roundRect(x, -10, 19, 20, 3);
+
+            ctx.fill();
+
+            ctx.strokeStyle = "#f6c56a";
+
+            ctx.stroke();
+
+        });
 
     }
 
@@ -941,199 +1155,17 @@ function drawTrainBody(train) {
 
 
 /* =========================================
-   26. EXPRESS TRAIN DETAILS
-========================================= */
-
-function drawExpressDetails(train) {
-
-    // White aerodynamic stripe.
-
-    ctx.fillStyle = "#f4f4f4";
-
-    ctx.fillRect(
-        -35,
-        -2,
-        63,
-        4
-    );
-
-    // Front nose highlight.
-
-    ctx.fillStyle = "#ff7777";
-
-    ctx.fillRect(
-        35,
-        -7,
-        10,
-        14
-    );
-
-    // Decorative side panels.
-
-    ctx.fillStyle = "#922626";
-
-    ctx.fillRect(
-        -36,
-        -12,
-        12,
-        4
-    );
-
-    ctx.fillRect(
-        -36,
-        8,
-        12,
-        4
-    );
-
-}
-
-
-/* =========================================
-   27. PASSENGER TRAIN DETAILS
-========================================= */
-
-function drawPassengerDetails(train) {
-
-    // Blue roof section.
-
-    ctx.fillStyle = "#174e83";
-
-    roundRect(
-        -36,
-        -12,
-        68,
-        24,
-        4
-    );
-
-    ctx.fill();
-
-    // Passenger carriage divisions.
-
-    ctx.strokeStyle = "#d8ecff";
-
-    ctx.lineWidth = 1;
-
-    [-22, 0, 22].forEach(x => {
-
-        ctx.beginPath();
-
-        ctx.moveTo(x, -11);
-
-        ctx.lineTo(x, 11);
-
-        ctx.stroke();
-
-    });
-
-    // Decorative white stripe.
-
-    ctx.fillStyle = "#ffffff";
-
-    ctx.fillRect(
-        -35,
-        10,
-        70,
-        2
-    );
-
-}
-
-
-/* =========================================
-   28. CARGO TRAIN DETAILS
-========================================= */
-
-function drawCargoDetails(train) {
-
-    // Cargo compartment sections.
-
-    const positions = [-32, -10, 12];
-
-    positions.forEach(x => {
-
-        ctx.fillStyle = "#bc791c";
-
-        roundRect(
-            x,
-            -10,
-            19,
-            20,
-            3
-        );
-
-        ctx.fill();
-
-        ctx.strokeStyle = "#f6c56a";
-
-        ctx.lineWidth = 1;
-
-        ctx.stroke();
-
-        // Cargo top markings.
-
-        ctx.fillStyle = "#f6d48c";
-
-        ctx.fillRect(
-            x + 5,
-            -5,
-            9,
-            2
-        );
-
-        ctx.fillRect(
-            x + 5,
-            3,
-            9,
-            2
-        );
-
-    });
-
-    // Yellow roof strip.
-
-    ctx.fillStyle = "#fff0a5";
-
-    ctx.fillRect(
-        34,
-        -11,
-        10,
-        22
-    );
-
-}
-
-
-/* =========================================
-   29. TRAIN WINDOWS
+   28. TRAIN WINDOWS
 ========================================= */
 
 function drawTrainWindows(train) {
 
-    if (train.type === "cargo") {
+    const positions =
+        train.type === "cargo"
+            ? [28]
+            : [-30, -10, 10, 28];
 
-        drawWindow(28, -7, 12, 14, train.windowColor);
-
-        return;
-
-    }
-
-    // Main front cabin window.
-
-    drawWindow(
-        28,
-        -9,
-        12,
-        18,
-        train.windowColor
-    );
-
-    // Additional windows.
-
-    const windowPositions = [-30, -10, 10];
-
-    windowPositions.forEach(x => {
+    positions.forEach(x => {
 
         drawWindow(
             x,
@@ -1152,69 +1184,34 @@ function drawWindow(x, y, width, height, color) {
 
     ctx.fillStyle = "#173747";
 
-    roundRect(
-        x - 1,
-        y - 1,
-        width + 2,
-        height + 2,
-        3
-    );
+    roundRect(x - 1, y - 1, width + 2, height + 2, 3);
 
     ctx.fill();
 
     ctx.fillStyle = color;
 
-    roundRect(
-        x,
-        y,
-        width,
-        height,
-        2
-    );
+    roundRect(x, y, width, height, 2);
 
     ctx.fill();
 
-    // Glass reflection.
-
     ctx.fillStyle = "rgba(255,255,255,0.45)";
 
-    ctx.fillRect(
-        x + 2,
-        y + 2,
-        3,
-        height - 4
-    );
+    ctx.fillRect(x + 2, y + 2, 3, height - 4);
 
 }
 
 
 /* =========================================
-   30. TRAIN WHEELS
+   29. TRAIN WHEELS
 ========================================= */
 
 function drawTrainWheels(train) {
 
-    const wheelPositions = [
-        -35,
-        -5,
-        25
-    ];
+    [-35, -5, 25].forEach(x => {
 
-    wheelPositions.forEach(x => {
+        drawWheel(x, -train.width / 2 - 1);
 
-        // Left wheel.
-
-        drawWheel(
-            x,
-            -train.width / 2 - 1
-        );
-
-        // Right wheel.
-
-        drawWheel(
-            x,
-            train.width / 2 + 1
-        );
+        drawWheel(x, train.width / 2 + 1);
 
     });
 
@@ -1227,35 +1224,19 @@ function drawWheel(x, y) {
 
     ctx.beginPath();
 
-    ctx.arc(
-        x,
-        y,
-        5,
-        0,
-        Math.PI * 2
-    );
+    ctx.arc(x, y, 5, 0, Math.PI * 2);
 
     ctx.fill();
 
     ctx.strokeStyle = "#a9b1b6";
 
-    ctx.lineWidth = 1;
-
     ctx.stroke();
-
-    // Wheel center.
 
     ctx.fillStyle = "#929ca2";
 
     ctx.beginPath();
 
-    ctx.arc(
-        x,
-        y,
-        2,
-        0,
-        Math.PI * 2
-    );
+    ctx.arc(x, y, 2, 0, Math.PI * 2);
 
     ctx.fill();
 
@@ -1263,24 +1244,16 @@ function drawWheel(x, y) {
 
 
 /* =========================================
-   31. TRAIN HEADLIGHTS
+   30. TRAIN HEADLIGHTS
 ========================================= */
 
 function drawTrainFront(train) {
 
-    // Front is on the positive X side.
-
     const frontX = train.length / 2 - 5;
 
-    // Headlight glow.
-
     const glow = ctx.createRadialGradient(
-        frontX,
-        0,
-        1,
-        frontX,
-        0,
-        18
+        frontX, 0, 1,
+        frontX, 0, 18
     );
 
     glow.addColorStop(0, "rgba(255,255,180,0.6)");
@@ -1291,17 +1264,9 @@ function drawTrainFront(train) {
 
     ctx.beginPath();
 
-    ctx.arc(
-        frontX,
-        0,
-        18,
-        0,
-        Math.PI * 2
-    );
+    ctx.arc(frontX, 0, 18, 0, Math.PI * 2);
 
     ctx.fill();
-
-    // Two headlights.
 
     [-9, 9].forEach(y => {
 
@@ -1309,47 +1274,30 @@ function drawTrainFront(train) {
 
         ctx.beginPath();
 
-        ctx.arc(
-            frontX,
-            y,
-            3,
-            0,
-            Math.PI * 2
-        );
+        ctx.arc(frontX, y, 3, 0, Math.PI * 2);
 
         ctx.fill();
 
         ctx.strokeStyle = "#ffffff";
 
-        ctx.lineWidth = 1;
-
         ctx.stroke();
 
     });
 
-    // Front bumper.
-
     ctx.fillStyle = "#343a40";
 
-    ctx.fillRect(
-        frontX - 4,
-        -11,
-        5,
-        22
-    );
+    ctx.fillRect(frontX - 4, -11, 5, 22);
 
 }
 
 
 /* =========================================
-   32. TRAIN IDENTIFICATION LABEL
+   31. TRAIN LABEL
 ========================================= */
 
 function drawTrainLabel(train) {
 
     ctx.save();
-
-    // Counter-rotate label for vertical trains.
 
     if (train.orientation === "vertical") {
 
@@ -1357,17 +1305,9 @@ function drawTrainLabel(train) {
 
     }
 
-    const labelColor = train.primaryColor;
-
     ctx.fillStyle = "rgba(15,25,32,0.9)";
 
-    roundRect(
-        -25,
-        -32,
-        50,
-        14,
-        4
-    );
+    roundRect(-25, -32, 50, 14, 4);
 
     ctx.fill();
 
@@ -1379,11 +1319,7 @@ function drawTrainLabel(train) {
 
     ctx.textBaseline = "middle";
 
-    ctx.fillText(
-        train.id,
-        0,
-        -25
-    );
+    ctx.fillText(train.id, 0, -25);
 
     ctx.restore();
 
@@ -1391,7 +1327,7 @@ function drawTrainLabel(train) {
 
 
 /* =========================================
-   33. REUSABLE ROUNDED RECTANGLE
+   32. REUSABLE ROUNDED RECTANGLE
 ========================================= */
 
 function roundRect(x, y, width, height, radius) {
@@ -1410,19 +1346,14 @@ function roundRect(x, y, width, height, radius) {
 
 
 /* =========================================
-   34. DRAW GAME HEADER
+   33. GAME HEADER
 ========================================= */
 
 function drawGameHeader() {
 
     ctx.fillStyle = "rgba(17,35,46,0.94)";
 
-    ctx.fillRect(
-        0,
-        0,
-        GAME_CONFIG.width,
-        65
-    );
+    ctx.fillRect(0, 0, 1200, 65);
 
     ctx.fillStyle = "#f5bd45";
 
@@ -1446,14 +1377,11 @@ function drawGameHeader() {
         50
     );
 
+    // Phase indicator.
+
     ctx.fillStyle = "#45a66b";
 
-    ctx.fillRect(
-        1040,
-        17,
-        135,
-        30
-    );
+    ctx.fillRect(1040, 17, 135, 30);
 
     ctx.fillStyle = "#ffffff";
 
@@ -1461,9 +1389,19 @@ function drawGameHeader() {
 
     ctx.textAlign = "center";
 
+    ctx.fillText("PHASE 04", 1107, 37);
+
+    // Active train count.
+
+    ctx.fillStyle = "#ffffff";
+
+    ctx.font = "bold 12px Arial";
+
+    ctx.textAlign = "right";
+
     ctx.fillText(
-        "PHASE 03",
-        1107,
+        "ACTIVE TRAINS: " + game.activeTrainCount,
+        1000,
         37
     );
 
@@ -1471,7 +1409,7 @@ function drawGameHeader() {
 
 
 /* =========================================
-   35. MAP LEGEND
+   34. MAP LEGEND AND STATISTICS
 ========================================= */
 
 function drawMapLegend() {
@@ -1481,89 +1419,60 @@ function drawMapLegend() {
 
     ctx.fillStyle = "rgba(17,35,46,0.94)";
 
-    ctx.fillRect(
-        x,
-        y,
-        1150,
-        35
-    );
-
-    // Railway
-
-    ctx.fillStyle = "#d0dce3";
-
-    ctx.fillRect(42, y + 13, 24, 5);
-
-    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(x, y, 1150, 35);
 
     ctx.font = "bold 11px Arial";
 
     ctx.textAlign = "left";
 
-    ctx.fillText(
-        "RAILWAY",
-        73,
-        y + 23
-    );
+    // Express.
 
-    // Station
+    ctx.fillStyle = "#c93636";
 
-    ctx.fillStyle = "#d9d1b8";
-
-    ctx.fillRect(180, y + 10, 17, 14);
+    ctx.fillRect(42, y + 11, 17, 13);
 
     ctx.fillStyle = "#ffffff";
 
-    ctx.fillText(
-        "STATION",
-        205,
-        y + 23
-    );
+    ctx.fillText("EXPRESS", 65, y + 23);
 
-    // Express train
+    // Passenger.
 
-    drawLegendTrain(320, y + 17, "#c93636");
+    ctx.fillStyle = "#277ac4";
+
+    ctx.fillRect(155, y + 11, 17, 13);
 
     ctx.fillStyle = "#ffffff";
 
-    ctx.fillText(
-        "EXPRESS",
-        343,
-        y + 23
-    );
+    ctx.fillText("PASSENGER", 178, y + 23);
 
-    // Passenger train
+    // Cargo.
 
-    drawLegendTrain(455, y + 17, "#277ac4");
+    ctx.fillStyle = "#e5a329";
+
+    ctx.fillRect(285, y + 11, 17, 13);
 
     ctx.fillStyle = "#ffffff";
 
+    ctx.fillText("CARGO", 308, y + 23);
+
+    // Delivered count.
+
+    ctx.fillStyle = "#8fe0a5";
+
     ctx.fillText(
-        "PASSENGER",
-        478,
+        "DELIVERED: " + game.deliveredTrains,
+        430,
         y + 23
     );
 
-    // Cargo train
-
-    drawLegendTrain(620, y + 17, "#e5a329");
+    // Total spawned.
 
     ctx.fillStyle = "#ffffff";
-
-    ctx.fillText(
-        "CARGO",
-        643,
-        y + 23
-    );
-
-    // Train count
-
-    ctx.fillStyle = "#b8c9d3";
 
     ctx.textAlign = "right";
 
     ctx.fillText(
-        "TOTAL TRAINS: " + trains.filter(t => t.active).length,
+        "TOTAL SPAWNED: " + game.totalSpawned,
         1155,
         y + 23
     );
@@ -1571,41 +1480,8 @@ function drawMapLegend() {
 }
 
 
-function drawLegendTrain(x, y, color) {
-
-    ctx.fillStyle = color;
-
-    roundRect(
-        x - 8,
-        y - 6,
-        16,
-        12,
-        3
-    );
-
-    ctx.fill();
-
-    ctx.fillStyle = "#20272c";
-
-    ctx.fillRect(
-        x - 5,
-        y - 7,
-        3,
-        2
-    );
-
-    ctx.fillRect(
-        x + 2,
-        y + 5,
-        3,
-        2
-    );
-
-}
-
-
 /* =========================================
-   36. MAIN GAME LOOP
+   35. MAIN GAME LOOP
 ========================================= */
 
 function gameLoop(timestamp) {
@@ -1639,19 +1515,21 @@ function gameLoop(timestamp) {
 
 
 /* =========================================
-   37. WINDOW RESIZE
+   36. WINDOW RESIZE
 ========================================= */
 
 window.addEventListener("resize", resizeCanvas);
 
 
 /* =========================================
-   38. START GAME
+   37. START GAME
 ========================================= */
 
 window.addEventListener("DOMContentLoaded", () => {
 
     try {
+
+        game.activeTrainCount = 0;
 
         initializeGame();
 
