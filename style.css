@@ -6,7 +6,7 @@
 }
 
 body {
-    font-family: Arial, sans-serif;
+    font-family: Arial, Helvetica, sans-serif;
     background: #101827;
     color: #f5f7fa;
     padding: 18px;
@@ -16,9 +16,9 @@ body {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 15px;
     flex-wrap: wrap;
-    margin-bottom: 18px;
+    gap: 15px;
+    margin-bottom: 20px;
 }
 
 .game-header h1 {
@@ -32,11 +32,167 @@ body {
 
 .phase-badge {
     background: #174a70;
+    color: #ffffff;
     padding: 10px 15px;
     border-radius: 8px;
     font-weight: bold;
     font-size: 13px;
 }
+
+/* MAIN HUD */
+
+.hud-dashboard {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.hud-card {
+    background: #1b293b;
+    border: 1px solid #344b63;
+    border-radius: 10px;
+    padding: 15px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.hud-label {
+    color: #9eafc4;
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 0.8px;
+}
+
+.hud-card strong {
+    font-size: 27px;
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
+}
+
+.score-card {
+    border-color: #a17b2e;
+}
+
+.score-card strong {
+    color: #f5c75e;
+}
+
+.timer-card {
+    border-color: #287b9d;
+}
+
+.timer-card strong {
+    color: #62c6ff;
+}
+
+.warning-card strong {
+    color: #ffc857;
+}
+
+.danger-card strong {
+    color: #ff7777;
+}
+
+/* STATUS DASHBOARD */
+
+.status-dashboard {
+    display: grid;
+    grid-template-columns: 150px 170px minmax(0, 1fr);
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.status-item {
+    background: #1b293b;
+    border: 1px solid #344b63;
+    border-radius: 9px;
+    padding: 12px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.status-item strong {
+    font-size: 15px;
+    overflow-wrap: anywhere;
+}
+
+.status-running {
+    color: #55e28b;
+}
+
+.status-paused {
+    color: #f5c75e;
+}
+
+.status-warning {
+    color: #ffc857;
+}
+
+.status-danger {
+    color: #ff6666;
+}
+
+.status-finished {
+    color: #62c6ff;
+}
+
+.event-item strong {
+    color: #d5deeb;
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+/* SIGNAL DASHBOARD */
+
+.signal-dashboard {
+    background: #1b293b;
+    border: 1px solid #344b63;
+    border-radius: 10px;
+    padding: 15px;
+    margin-bottom: 18px;
+}
+
+.signal-dashboard h2 {
+    color: #62c6ff;
+    font-size: 17px;
+    margin-bottom: 12px;
+}
+
+.signal-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.signal-card {
+    background: #142235;
+    border: 1px solid #3a4b60;
+    border-radius: 8px;
+    padding: 12px;
+}
+
+.signal-card h3 {
+    color: #f5c75e;
+    font-size: 14px;
+    margin-bottom: 8px;
+}
+
+.signal-card p {
+    font-size: 13px;
+    color: #cbd5e1;
+    margin: 6px 0;
+}
+
+.signal-card strong {
+    color: #55e28b;
+}
+
+/* GAME LAYOUT */
 
 .game-layout {
     display: grid;
@@ -47,6 +203,25 @@ body {
 
 .game-section {
     min-width: 0;
+}
+
+.map-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.map-heading h2 {
+    color: #62c6ff;
+    font-size: 18px;
+}
+
+.map-heading span {
+    color: #9eafc4;
+    font-size: 12px;
 }
 
 canvas {
@@ -68,7 +243,7 @@ canvas {
 button {
     border: none;
     background: #1769aa;
-    color: white;
+    color: #ffffff;
     padding: 9px 12px;
     border-radius: 6px;
     cursor: pointer;
@@ -79,6 +254,21 @@ button {
 button:hover {
     background: #258bd5;
 }
+
+button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.restart-button {
+    background: #a53b3b;
+}
+
+.restart-button:hover {
+    background: #d34b4b;
+}
+
+/* SIDE PANEL */
 
 .control-panel {
     background: #1b293b;
@@ -137,12 +327,58 @@ footer {
     font-size: 13px;
 }
 
-@media (max-width: 1000px) {
+/* RESPONSIVE */
+
+@media (max-width: 1100px) {
+    .hud-dashboard {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
     .game-layout {
         grid-template-columns: 1fr;
     }
 
     .control-panel {
         width: 100%;
+    }
+}
+
+@media (max-width: 600px) {
+    body {
+        padding: 10px;
+    }
+
+    .hud-dashboard {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .hud-card {
+        padding: 12px;
+    }
+
+    .hud-card strong {
+        font-size: 23px;
+    }
+
+    .status-dashboard {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .event-item {
+        grid-column: 1 / -1;
+    }
+
+    .signal-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .phase-badge {
+        font-size: 11px;
+    }
+
+    .map-heading {
+        align-items: flex-start;
+        flex-direction: column;
     }
 }

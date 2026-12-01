@@ -13,18 +13,94 @@
             <h1>🚆 G0084: Train Network</h1>
             <p>Railway Traffic Management Simulator</p>
         </div>
-        <span class="phase-badge">PHASE 09 – DELAY MANAGEMENT</span>
+        <span class="phase-badge">PHASE 10 – HUD STATE TRACKING</span>
     </header>
+
+    <!-- PROFESSIONAL HUD -->
+    <section class="hud-dashboard">
+        <div class="hud-card score-card">
+            <span class="hud-label">CURRENT SCORE</span>
+            <strong id="scoreValue">0</strong>
+        </div>
+
+        <div class="hud-card timer-card">
+            <span class="hud-label">COUNTDOWN</span>
+            <strong id="timerValue">03:00</strong>
+        </div>
+
+        <div class="hud-card">
+            <span class="hud-label">DELIVERED</span>
+            <strong id="deliveredValue">0</strong>
+        </div>
+
+        <div class="hud-card">
+            <span class="hud-label">ACTIVE TRAINS</span>
+            <strong id="activeValue">0</strong>
+        </div>
+
+        <div class="hud-card warning-card">
+            <span class="hud-label">DELAYED TRAINS</span>
+            <strong id="delayedValue">0</strong>
+        </div>
+
+        <div class="hud-card danger-card">
+            <span class="hud-label">COLLISIONS</span>
+            <strong id="collisionValue">0</strong>
+        </div>
+    </section>
+
+    <section class="status-dashboard">
+        <div class="status-item">
+            <span class="hud-label">CURRENT LEVEL</span>
+            <strong id="levelValue">1</strong>
+        </div>
+
+        <div class="status-item">
+            <span class="hud-label">GAME STATUS</span>
+            <strong id="statusValue" class="status-running">RUNNING</strong>
+        </div>
+
+        <div class="status-item event-item">
+            <span class="hud-label">LATEST EVENT</span>
+            <strong id="eventValue">Manage signals and deliver trains safely.</strong>
+        </div>
+    </section>
+
+    <!-- SIGNAL INFORMATION -->
+    <section class="signal-dashboard">
+        <h2>🚦 Live Signal Information</h2>
+
+        <div class="signal-grid">
+            <div class="signal-card">
+                <h3>Junction J1</h3>
+                <p>Signal: <strong id="j1SignalValue">GREEN</strong></p>
+                <p>Route: <strong id="j1RouteValue">HORIZONTAL</strong></p>
+                <p>Junction: <strong id="j1OccupancyValue">CLEAR</strong></p>
+            </div>
+
+            <div class="signal-card">
+                <h3>Junction J2</h3>
+                <p>Signal: <strong id="j2SignalValue">GREEN</strong></p>
+                <p>Route: <strong id="j2RouteValue">HORIZONTAL</strong></p>
+                <p>Junction: <strong id="j2OccupancyValue">CLEAR</strong></p>
+            </div>
+        </div>
+    </section>
 
     <main class="game-layout">
         <section class="game-section">
+            <div class="map-heading">
+                <h2>Railway Network Map</h2>
+                <span>Click trains and stations to manage routes</span>
+            </div>
+
             <canvas id="gameCanvas" width="1200" height="650">
                 Your browser does not support HTML5 Canvas.
             </canvas>
 
             <div class="game-buttons">
                 <button id="pauseBtn">Pause</button>
-                <button id="restartBtn">Restart</button>
+                <button id="restartBtn" class="restart-button">Restart</button>
             </div>
         </section>
 
@@ -48,7 +124,7 @@
             </div>
 
             <div class="control-group">
-                <h3>Train Information</h3>
+                <h3>Selected Train</h3>
                 <p id="selectedTrain">Select a train on the map.</p>
                 <p id="destinationInfo">Destination: —</p>
                 <p id="scheduleInfo">Scheduled arrival: —</p>
@@ -57,37 +133,21 @@
                 <p id="delayInfo">Current delay: 0.0s</p>
             </div>
 
-            <div class="control-group">
-                <h3>Delay Statistics</h3>
-                <p>Delayed trains: <strong id="delayedCount">0</strong></p>
-                <p>Total waiting: <strong id="totalWaiting">0.0s</strong></p>
-                <p>Total delay: <strong id="totalDelay">0.0s</strong></p>
-                <p>Efficiency points: <strong id="efficiencyScore">0</strong></p>
-                <p>Delivered trains: <strong id="deliveredCount">0</strong></p>
-                <p>Collision events: <strong id="collisionCount">0</strong></p>
-            </div>
-
-            <div class="control-group">
-                <h3>Game Status</h3>
-                <p id="gameMessage">Manage signals and deliver trains safely.</p>
-            </div>
-
             <div class="instructions">
                 <h3>How to Play</h3>
                 <ul>
                     <li>Click a train to select it.</li>
-                    <li>Click a station to assign its destination.</li>
-                    <li>Change signals to control train movement.</li>
-                    <li>Set the correct junction route.</li>
-                    <li>Watch scheduled arrival and waiting times.</li>
-                    <li>Keep trains moving safely to earn points.</li>
+                    <li>Click a station to assign a destination.</li>
+                    <li>Manage signals and junction routes.</li>
+                    <li>Watch the countdown and score.</li>
+                    <li>Deliver trains safely and on time.</li>
                 </ul>
             </div>
         </aside>
     </main>
 
     <footer>
-        <p>G0084: Train Network | Phase 09 – Delay Management</p>
+        <p>G0084: Train Network | Phase 10 – HUD State Tracking</p>
     </footer>
 
     <script src="script.js"></script>
