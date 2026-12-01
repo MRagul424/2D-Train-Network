@@ -2,7 +2,7 @@
 
 /* =========================================
    G0084 - TRAIN NETWORK
-   PHASE 19 - AUDIO AND VISUAL EFFECTS
+   PHASE 20 - FINAL TESTING AND OPTIMIZATION
 ========================================= */
 
 const canvas = document.getElementById("gameCanvas");
@@ -22,7 +22,8 @@ const CONFIG = {
     level2BaseMaxTrains: 4,
     level1SpawnInterval: 25,
     level2BaseSpawnInterval: 15,
-    geometryChangeInterval: 18
+    geometryChangeInterval: 18,
+    maxVisualEffects: 300
 };
 
 const SIGNAL_STATES = ["RED", "YELLOW", "GREEN"];
@@ -330,7 +331,7 @@ function applyAudioSettings() {
 }
 
 /* =========================================
-   PHASE 19 - VISUAL EFFECT PARTICLES
+   PHASE 20 - OPTIMIZED VISUAL EFFECTS
 ========================================= */
 
 let visualEffects = [];
@@ -345,6 +346,11 @@ function addEffect(
     type = "spark"
 ) {
     for (let i = 0; i < count; i++) {
+        // Prevent unlimited particle growth.
+        if (visualEffects.length >= CONFIG.maxVisualEffects) {
+            break;
+        }
+
         const angle = Math.random() * Math.PI * 2;
         const speed = 25 + Math.random() * 85;
 
@@ -365,7 +371,17 @@ function addEffect(
 function updateVisualEffects(deltaTime) {
     signalPulse += deltaTime * 3;
 
-    visualEffects.forEach(effect => {
+    // Compact the existing array in place.
+    // This avoids allocating a new array every animation frame.
+    let writeIndex = 0;
+
+    for (
+        let readIndex = 0;
+        readIndex < visualEffects.length;
+        readIndex++
+    ) {
+        const effect = visualEffects[readIndex];
+
         effect.x += effect.vx * deltaTime;
         effect.y += effect.vy * deltaTime;
 
@@ -373,11 +389,14 @@ function updateVisualEffects(deltaTime) {
         effect.vy *= 0.97;
 
         effect.life -= deltaTime;
-    });
 
-    visualEffects = visualEffects.filter(
-        effect => effect.life > 0
-    );
+        if (effect.life > 0) {
+            visualEffects[writeIndex] = effect;
+            writeIndex++;
+        }
+    }
+
+    visualEffects.length = writeIndex;
 }
 
 function drawVisualEffects() {
@@ -658,7 +677,6 @@ function edgeExists(a, b) {
         (first === b && second === a)
     );
 }
-
 /* =========================================
    TRAIN CREATION
 ========================================= */
@@ -966,6 +984,7 @@ function changeJunctionRoute(junctionId) {
 
     updateHUD();
 }
+
 /* =========================================
    TRAIN SPACING AND MOVEMENT
 ========================================= */
@@ -1063,7 +1082,7 @@ function moveTrain(train, deltaTime) {
 
     train.waitingAtSignal = false;
 
-    // Small movement particles are emitted at a limited interval.
+    // Movement particles are emitted at a limited interval.
     train.effectTimer = (train.effectTimer || 0) + deltaTime;
 
     if (train.effectTimer >= 0.16) {
@@ -1136,7 +1155,7 @@ function deliverTrain(train) {
 
     train.delaySeconds = lateBy;
 
-    // Phase 19 delivery visual and sound effects.
+    // Delivery visual and sound effects.
     addEffect(train.x, train.y, "#75e6a2", 24, "spark");
     addEffect(train.x, train.y, "#fff2a8", 1, "ring");
     playSound("delivery");
@@ -1309,7 +1328,6 @@ function updateShiftingGeometry(deltaTime) {
 
     updateHUD();
 }
-
 /* =========================================
    COUNTDOWN CHALLENGE AND WARNINGS
 ========================================= */
@@ -1600,6 +1618,7 @@ function showResultScreen(title, message, victory) {
 
     overlay.classList.remove("hidden");
 }
+
 /* =========================================
    START AND RETRY LEVELS
 ========================================= */
@@ -1899,7 +1918,7 @@ function drawJunctions() {
         ctx.fillStyle = "#172438";
         ctx.fillRect(node.x + 20, node.y - 28, 17, 50);
 
-        // Phase 19: pulsing signal light.
+        // Pulsing signal light.
         ctx.save();
 
         ctx.shadowColor = signalColor;
@@ -1924,13 +1943,12 @@ function drawJunctions() {
 
     ctx.textAlign = "left";
 }
-
 /* =========================================
    DRAW TRAINS AND SELECTED ROUTE
 ========================================= */
 
 function drawTrain(train) {
-    // Phase 19: delayed train warning ring.
+    // Delayed train warning ring.
     if (train.moving && train.delaySeconds > 5) {
         const pulse =
             0.35 + (Math.sin(signalPulse * 2) + 1) * 0.12;
@@ -2093,7 +2111,7 @@ function draw() {
 
     trains.forEach(drawTrain);
 
-    // Phase 19: particles and delivery effects.
+    // Particles and delivery effects.
     drawVisualEffects();
 
     drawMessage();
@@ -2426,6 +2444,10 @@ function togglePause() {
     updateHUD();
     draw();
 }
+
+/* =========================================
+   RESTART CURRENT LEVEL
+========================================= */
 
 function restartCurrentLevel() {
     if (!game) return;

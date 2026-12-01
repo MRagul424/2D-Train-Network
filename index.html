@@ -22,49 +22,18 @@
                 <strong id="scoreValue">0</strong>
                 <small id="scoreScopeValue">Level 1: 0 | Total: 0</small>
             </div>
-            <div class="hud-card" id="timerCard">
-                <span>Time Remaining</span>
-                <strong id="timerValue">05:00</strong>
-            </div>
-            <div class="hud-card">
-                <span>Delivered</span>
-                <strong id="deliveredValue">0</strong>
-            </div>
-            <div class="hud-card">
-                <span>Active Trains</span>
-                <strong id="activeValue">0</strong>
-            </div>
-            <div class="hud-card">
-                <span>Delayed</span>
-                <strong id="delayedValue">0</strong>
-            </div>
-            <div class="hud-card">
-                <span>Collisions</span>
-                <strong id="collisionValue">0</strong>
-            </div>
+            <div class="hud-card" id="timerCard"><span>Time Remaining</span><strong id="timerValue">05:00</strong></div>
+            <div class="hud-card"><span>Delivered</span><strong id="deliveredValue">0</strong></div>
+            <div class="hud-card"><span>Active Trains</span><strong id="activeValue">0</strong></div>
+            <div class="hud-card"><span>Delayed</span><strong id="delayedValue">0</strong></div>
+            <div class="hud-card"><span>Collisions</span><strong id="collisionValue">0</strong></div>
         </section>
 
-        <!-- PHASE 19: AUDIO CONTROLS -->
         <section class="audio-panel" aria-label="Audio settings">
-            <div class="audio-title">
-                <strong>Audio & Effects</strong>
-                <span id="audioStatus">Audio ready after first interaction</span>
-            </div>
-
-            <button id="muteButton" type="button" aria-pressed="false">
-                Mute Audio
-            </button>
-
+            <div class="audio-title"><strong>Audio & Effects</strong><span id="audioStatus">Audio ready after first interaction</span></div>
+            <button id="muteButton" type="button" aria-pressed="false">Mute Audio</button>
             <label for="volumeControl">Volume</label>
-
-            <input
-                id="volumeControl"
-                type="range"
-                min="0"
-                max="100"
-                value="35"
-            >
-
+            <input id="volumeControl" type="range" min="0" max="100" value="35">
             <output id="volumeValue" for="volumeControl">35%</output>
         </section>
 
@@ -77,11 +46,9 @@
                 <strong id="objectiveTitle">Level 1 Objective</strong>
                 <p id="objectiveText">Deliver 3 trains safely.</p>
             </div>
-
             <div class="progress-track">
                 <div id="progressFill"></div>
             </div>
-
             <strong id="progressText">0 / 3</strong>
         </section>
 
@@ -94,23 +61,15 @@
                 4. Prioritize trains with the least time remaining.
                 5. Deliver every required train before the countdown expires.
             </p>
-            <p id="routeInstruction">
-                Select a train and choose its destination.
-            </p>
+            <p id="routeInstruction">Select a train and choose its destination.</p>
         </section>
 
         <section class="game-layout">
             <div class="game-area">
                 <canvas id="gameCanvas" width="1200" height="650"></canvas>
-
                 <div class="game-buttons">
-                    <button id="pauseButton" type="button" aria-label="Pause or resume game">
-                        Pause
-                    </button>
-
-                    <button id="retryButton" type="button">
-                        Restart Level
-                    </button>
+                    <button id="pauseButton" type="button" aria-label="Pause or resume game">Pause</button>
+                    <button id="retryButton" type="button">Restart Level</button>
                 </div>
             </div>
 
@@ -127,50 +86,18 @@
 
                 <div class="control-section">
                     <h3>Traffic Signals</h3>
-
-                    <div class="control-row">
-                        <span>J1</span>
-                        <button class="signal-button" data-signal="J1">GREEN</button>
-                    </div>
-
-                    <div class="control-row">
-                        <span>J2</span>
-                        <button class="signal-button" data-signal="J2">GREEN</button>
-                    </div>
-
-                    <div class="control-row level2-control">
-                        <span>J3</span>
-                        <button class="signal-button" data-signal="J3">GREEN</button>
-                    </div>
-
-                    <div class="control-row level2-control">
-                        <span>J4</span>
-                        <button class="signal-button" data-signal="J4">GREEN</button>
-                    </div>
+                    <div class="control-row"><span>J1</span><button class="signal-button" data-signal="J1">GREEN</button></div>
+                    <div class="control-row"><span>J2</span><button class="signal-button" data-signal="J2">GREEN</button></div>
+                    <div class="control-row level2-control"><span>J3</span><button class="signal-button" data-signal="J3">GREEN</button></div>
+                    <div class="control-row level2-control"><span>J4</span><button class="signal-button" data-signal="J4">GREEN</button></div>
                 </div>
 
                 <div class="control-section">
                     <h3>Junction Routes</h3>
-
-                    <div class="control-row">
-                        <span>J1</span>
-                        <button class="route-button" data-route="J1">HORIZONTAL</button>
-                    </div>
-
-                    <div class="control-row">
-                        <span>J2</span>
-                        <button class="route-button" data-route="J2">HORIZONTAL</button>
-                    </div>
-
-                    <div class="control-row level2-control">
-                        <span>J3</span>
-                        <button class="route-button" data-route="J3">HORIZONTAL</button>
-                    </div>
-
-                    <div class="control-row level2-control">
-                        <span>J4</span>
-                        <button class="route-button" data-route="J4">HORIZONTAL</button>
-                    </div>
+                    <div class="control-row"><span>J1</span><button class="route-button" data-route="J1">HORIZONTAL</button></div>
+                    <div class="control-row"><span>J2</span><button class="route-button" data-route="J2">HORIZONTAL</button></div>
+                    <div class="control-row level2-control"><span>J3</span><button class="route-button" data-route="J3">HORIZONTAL</button></div>
+                    <div class="control-row level2-control"><span>J4</span><button class="route-button" data-route="J4">HORIZONTAL</button></div>
                 </div>
 
                 <div class="control-section">
@@ -193,7 +120,6 @@
                 <p>Beginner Railway Room</p>
                 <span id="level1State">Available</span>
             </div>
-
             <div>
                 <strong>Level 2</strong>
                 <p>Advanced Railway Room</p>
@@ -228,7 +154,6 @@
                 <p>Elapsed Time: <strong id="finalElapsed">00:00</strong></p>
                 <p>Trains Still Active: <strong id="finalActive">0</strong></p>
             </div>
-
             <div class="result-buttons">
                 <button id="nextLevelButton">Proceed to Level 2</button>
                 <button id="retryResultButton">Retry Level</button>
