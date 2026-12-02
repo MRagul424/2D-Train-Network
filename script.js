@@ -1,22 +1,33 @@
 
-const $ = i => document.getElementById(i),
-    cv = $("c"),
-    cx = cv.getContext("2d"),
-    W = 1000,
-    H = 560;
+const $ = id => document.getElementById(id);
+const cv = $("c");
+const cx = cv.getContext("2d");
+const W = 1000;
+const H = 560;
 
-const DC = ["#4aa3ff", "#ffb020", "#b07cff"],
-    DN = ["Northgate", "Central", "Harbour"],
-    DS = ["\u25B2", "\u25CF", "\u25A0"],
-    TY = {
-        X: { n: "Express", sp: 115, c: 3 },
-        L: { n: "Local", sp: 85, c: 2 },
-        F: { n: "Freight", sp: 58, c: 3 }
-    };
+const DC = ["#4aa3ff", "#ffb020", "#b07cff"];
+const DN = ["Northgate", "Central", "Harbour"];
+const DS = ["▲", "●", "■"];
 
-let N, E, T, P, S, A = [], sel = null, snd = true, vol = .8,
-    hints = true, best = 0, menuT = 0, st = "menu", sc = 1,
-    hudT = 0, rumT = 0, alT = 0;
+const TY = {
+    X: { n: "Express", sp: 115, c: 3 },
+    L: { n: "Local", sp: 85, c: 2 },
+    F: { n: "Freight", sp: 58, c: 3 }
+};
+
+let N, E, T, P, S, A = [];
+let sel = null;
+let snd = true;
+let vol = .8;
+let hints = true;
+let best = 0;
+let menuT = 0;
+let st = "menu";
+let sc = 1;
+let hudT = 0;
+let rumT = 0;
+let alT = 0;
+let visualTime = 0;
 
 try {
     best = +localStorage.getItem("tn_best") || 0;
@@ -40,20 +51,11 @@ const ND = [
 ];
 
 const ED = [
-    "E1>J1",
-    "J1>A",
-    "J1>M",
-    "A>T0",
-    "E2>J2",
-    "J2>C",
-    "J2>M",
-    "C>T2",
-    "M>J3",
-    "J3>T0",
-    "J3>S1",
-    "J3>T2",
-    "T0>S0",
-    "T2>S2"
+    "E1>J1", "J1>A", "J1>M",
+    "A>T0", "E2>J2", "J2>C",
+    "J2>M", "C>T2", "M>J3",
+    "J3>T0", "J3>S1", "J3>T2",
+    "T0>S0", "T2>S2"
 ];
 
 const LV = [
@@ -69,9 +71,9 @@ const LV = [
         shift: 0,
         dl: 32,
         hn: [
-            [0, "Click a junction ring (J1, J2, J3) to throw its switch. The bright line shows the active route."],
+            [0, "Click a junction ring to throw its switch. The bright line shows the active route."],
             [9, "Match train colour to station: Northgate blue, Central orange, Harbour purple."],
-            [20, "Click a signal to hold (red) or release (green) trains. Yellow warns of a conflict ahead."],
+            [20, "Click a signal to hold or release trains. Yellow warns of a conflict ahead."],
             [40, "Two trains meeting at a merge will collide. Hold one at its signal until the other clears."]
         ]
     },
@@ -95,10 +97,9 @@ const LV = [
 ];
 
 const LOGOSRC = "logo.png";
-
 const LOGO = '<img class="mk" alt="Train Network" src="' + LOGOSRC + '">';
 
-/* ---------- audio ---------- */
+/* ---------------- AUDIO ---------------- */
 
 let AC;
 
@@ -108,9 +109,11 @@ function beep(f, d, ty, v, f2, dl) {
     try {
         AC = AC || new AudioContext();
 
-        const t = AC.currentTime + (dl || 0),
-            o = AC.createOscillator(),
-            g = AC.createGain();
+        if (AC.state === "suspended") AC.resume();
+
+        const t = AC.currentTime + (dl || 0);
+        const o = AC.createOscillator();
+        const g = AC.createGain();
 
         o.type = ty || "sine";
         o.frequency.setValueAtTime(f, t);
@@ -155,7 +158,7 @@ const SFX = {
     )
 };
 
-/* ---------- level build ---------- */
+/* ---------------- LEVEL BUILD ---------------- */
 
 function build(l) {
     const d = LV[l];
@@ -167,24 +170,26 @@ function build(l) {
     A = [];
     sel = null;
 
-    ND.forEach(a => N[a[0]] = {
-        id: a[0],
-        x: a[1],
-        y: a[2],
-        t: a[3],
-        d: a[4],
-        outs: [],
-        sw: 0,
-        sa: 0
+    ND.forEach(a => {
+        N[a[0]] = {
+            id: a[0],
+            x: a[1],
+            y: a[2],
+            t: a[3],
+            d: a[4],
+            outs: [],
+            sw: 0,
+            sa: 0
+        };
     });
 
     ED.concat(d.extra).forEach(k => {
-        const [a, b] = k.split(">"),
-            p = N[a],
-            q = N[b],
-            dx = q.x - p.x,
-            dy = q.y - p.y,
-            len = Math.hypot(dx, dy);
+        const [a, b] = k.split(">");
+        const p = N[a];
+        const q = N[b];
+        const dx = q.x - p.x;
+        const dy = q.y - p.y;
+        const len = Math.hypot(dx, dy);
 
         E[k] = {
             id: k,
@@ -238,7 +243,8 @@ function build(l) {
             cur: null,
             end: 0
         },
-        danger: 0
+        danger: 0,
+        shake: 0
     };
 }
 
@@ -276,17 +282,13 @@ function sigS(e) {
 }
 
 function note(m, k) {
-    A.unshift({
-        m,
-        k: k || "i"
-    });
-
+    A.unshift({ m, k: k || "i" });
     A.length = Math.min(A.length, 5);
 }
 
 function shift() {
-    const s = S,
-        c = s.cl;
+    const s = S;
+    const c = s.cl;
 
     if (!LV[s.l].shift) return;
 
@@ -325,11 +327,45 @@ function shift() {
     }
 }
 
-/* ---------- simulation ---------- */
+/* ---------------- PARTICLES ---------------- */
+
+function boom(x, y) {
+    S.shake = .5;
+
+    for (let i = 0; i < 40; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const v = 30 + Math.random() * 120;
+
+        P.push({
+            x, y,
+            vx: Math.cos(a) * v,
+            vy: Math.sin(a) * v,
+            l: .6 + Math.random() * .6,
+            c: ["#ff7a2a", "#ffd24a", "#fff", "#ff3b3b"][i % 4]
+        });
+    }
+}
+
+function spark(x, y, c) {
+    for (let i = 0; i < 24; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const v = 20 + Math.random() * 80;
+
+        P.push({
+            x, y,
+            vx: Math.cos(a) * v,
+            vy: Math.sin(a) * v - 30,
+            l: .8,
+            c
+        });
+    }
+}
+
+/* ---------------- SIMULATION ---------------- */
 
 function upd(dt) {
-    const s = S,
-        d = LV[s.l];
+    const s = S;
+    const d = LV[s.l];
 
     s.el += dt;
     s.time -= dt;
@@ -353,7 +389,9 @@ function upd(dt) {
                     wait: 0,
                     late: 0,
                     dl: s.el + 840 / TY[q.ty].sp + d.dl,
-                    st: "Entering"
+                    st: "Entering",
+                    anim: Math.random() * 10,
+                    wheel: 0
                 });
 
                 SFX.horn();
@@ -364,13 +402,15 @@ function upd(dt) {
     shift();
 
     for (const t of T) {
-        const e = E[t.e],
-            nx = nextE(N[e.b]);
+        const e = E[t.e];
+        const nx = nextE(N[e.b]);
 
-        let tg = t.sp,
-            sg = sigS(e);
+        let tg = t.sp;
+        const sg = sigS(e);
 
         t.st = "Moving";
+        t.anim += dt;
+        t.wheel += t.v * dt * .16;
 
         if (sg == "R") {
             const g = e.len - 28 - t.s;
@@ -387,8 +427,11 @@ function upd(dt) {
             if (o != t) {
                 let g = -1;
 
-                if (o.e == t.e && o.s > t.s) g = o.s - t.s;
-                else if (nx && o.e == nx.id) g = e.len - t.s + o.s;
+                if (o.e == t.e && o.s > t.s) {
+                    g = o.s - t.s;
+                } else if (nx && o.e == nx.id) {
+                    g = e.len - t.s + o.s;
+                }
 
                 if (g >= 0 && g < 46) {
                     tg = Math.min(tg, g < 32 ? 0 : o.v);
@@ -402,18 +445,23 @@ function upd(dt) {
             t.st = "Emergency stop";
         }
 
-        t.v = Math.max(
-            0,
-            t.v + Math.max(-150 * dt, Math.min(55 * dt, tg - t.v))
+        // Smooth acceleration and braking.
+        const acceleration = tg < t.v ? 190 : 65;
+
+        t.v += Math.max(
+            -acceleration * dt,
+            Math.min(acceleration * dt, tg - t.v)
         );
 
+        t.v = Math.max(0, t.v);
         t.s += t.v * dt;
 
         if (t.v < 2) t.wait += dt;
 
         const ps = pos(t);
 
-        if (t.v > 8 && Math.random() < dt * 9) {
+        // Soft exhaust particles.
+        if (t.v > 8 && Math.random() < dt * 7) {
             P.push({
                 x: ps[0] - 8 * Math.cos(ps[2]),
                 y: ps[1] - 8 * Math.sin(ps[2]),
@@ -424,7 +472,8 @@ function upd(dt) {
             });
         }
 
-        if (t.v > 10 && t.st == "Braking" && Math.random() < dt * 25) {
+        // Small braking sparks.
+        if (t.v > 10 && t.st == "Braking" && Math.random() < dt * 18) {
             P.push({
                 x: ps[0] - 12 * Math.cos(ps[2]),
                 y: ps[1] + (Math.random() < .5 ? -6 : 6),
@@ -445,7 +494,7 @@ function upd(dt) {
             } else if (nx) {
                 t.s -= e.len;
                 t.pe.unshift(t.e);
-                t.pe.length = Math.min(t.pe.length, 4);
+                t.pe.length = Math.min(t.pe.length, 5);
                 t.e = nx.id;
 
             } else {
@@ -462,13 +511,14 @@ function upd(dt) {
         }
     }
 
+    // Collision and near-miss detection.
     s.danger = 0;
 
     for (let i = 0; i < T.length; i++) {
         for (let j = i + 1; j < T.length; j++) {
-            const a = pos(T[i]),
-                b = pos(T[j]),
-                g = Math.hypot(a[0] - b[0], a[1] - b[1]);
+            const a = pos(T[i]);
+            const b = pos(T[j]);
+            const g = Math.hypot(a[0] - b[0], a[1] - b[1]);
 
             if (g < 14) {
                 T[i].rm = T[j].rm = 1;
@@ -476,13 +526,9 @@ function upd(dt) {
                 s.cr++;
                 s.score -= 150;
 
-                boom(
-                    (a[0] + b[0]) / 2,
-                    (a[1] + b[1]) / 2
-                );
+                boom((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
 
                 note("COLLISION " + T[i].id + " / " + T[j].id + " (-150)", "d");
-
                 SFX.crash();
 
             } else if (g < 50 && T[i].e != T[j].e) {
@@ -513,21 +559,28 @@ function upd(dt) {
         beep(48, .15, "triangle", .03);
     }
 
-    if (s.cr >= d.maxC) return end(0, "Too many collisions");
+    if (s.cr >= d.maxC) {
+        return end(0, "Too many collisions");
+    }
 
     if (s.time <= 0) {
         s.time = 0;
-        return end(s.dl >= d.req, s.dl >= d.req ? "" : "Time ran out");
+        return end(
+            s.dl >= d.req,
+            s.dl >= d.req ? "" : "Time ran out"
+        );
     }
 
     if (s.sp.every(q => q.on) && !T.length) {
-        end(s.dl >= d.req, "Not enough trains reached the right station");
+        end(
+            s.dl >= d.req,
+            "Not enough trains reached the right station"
+        );
     }
 }
 
 function arrive(t, n) {
-    const s = S,
-        p = pos(t);
+    const s = S;
 
     if (n.d == t.de) {
         let pt = 100;
@@ -550,7 +603,6 @@ function arrive(t, n) {
         });
 
         note(t.id + " delivered to " + DN[n.d] + " +" + pt, "ok");
-
         SFX.ok();
 
     } else {
@@ -558,42 +610,7 @@ function arrive(t, n) {
         s.score -= 100;
 
         note(t.id + " arrived at the wrong station (-100)", "d");
-
         SFX.no();
-    }
-}
-
-function boom(x, y) {
-    S.shake = .5;
-
-    for (let i = 0; i < 40; i++) {
-        const a = Math.random() * 6.3,
-            v = 30 + Math.random() * 120;
-
-        P.push({
-            x,
-            y,
-            vx: Math.cos(a) * v,
-            vy: Math.sin(a) * v,
-            l: .6 + Math.random() * .6,
-            c: ["#ff7a2a", "#ffd24a", "#fff", "#ff3b3b"][i % 4]
-        });
-    }
-}
-
-function spark(x, y, c) {
-    for (let i = 0; i < 24; i++) {
-        const a = Math.random() * 6.3,
-            v = 20 + Math.random() * 80;
-
-        P.push({
-            x,
-            y,
-            vx: Math.cos(a) * v,
-            vy: Math.sin(a) * v - 30,
-            l: .8,
-            c
-        });
     }
 }
 
@@ -605,7 +622,6 @@ function flip(n) {
             (e.a == n.id && t.s < 50);
     })) {
         note("Junction " + n.id + " occupied: switch locked", "w");
-
         return SFX.no();
     }
 
@@ -621,9 +637,11 @@ function flip(n) {
     SFX.sw();
 }
 
+/* ---------------- MISSION COMPLETE SCREEN ---------------- */
+
 function end(win, why) {
-    const s = S,
-        d = LV[s.l];
+    const s = S;
+    const d = LV[s.l];
 
     if (s.over) return;
 
@@ -632,10 +650,10 @@ function end(win, why) {
 
     if (win) s.score += Math.floor(s.time);
 
-    const mx = d.req * 175,
-        r = s.score / mx,
-        rk = r >= .85 ? "S" : r >= .65 ? "A" : r >= .4 ? "B" : "C",
-        nb = s.score > best;
+    const mx = d.req * 175;
+    const r = s.score / mx;
+    const rk = r >= .85 ? "S" : r >= .65 ? "A" : r >= .4 ? "B" : "C";
+    const nb = s.score > best;
 
     if (nb) {
         best = s.score;
@@ -647,154 +665,201 @@ function end(win, why) {
 
     win ? SFX.win() : SFX.lose();
 
-    const row = (a, b) =>
-        "<div class=row><span>" + a + "</span><b>" + b + "</b></div>";
+    const accuracy = Math.round(
+        s.dl / Math.max(1, s.dl + s.wr + s.cr) * 100
+    );
+
+    const row = (label, value, icon) =>
+        '<div class="result-row">' +
+        '<span><i>' + icon + '</i>' + label + '</span>' +
+        '<b>' + value + '</b></div>';
+
+    const rankText = {
+        S: "Outstanding railway management",
+        A: "Excellent operational performance",
+        B: "Good work, controller",
+        C: "Keep practising and improve your network"
+    };
 
     ov(
-        "<div class=pn>" +
-        "<h2 style='color:" + (win ? "var(--g)" : "var(--r)") + "'>" +
-        (win ? "MISSION ACCOMPLISHED" : "MISSION FAILED") +
-        "</h2>" +
+        '<div class="mission-screen ' + (win ? "mission-win" : "mission-fail") + '">' +
 
-        (win
-            ? "<div class=rank>" + rk + "</div><p>" +
-            {
-                S: "Excellent railway management",
-                A: "Very good",
-                B: "Good",
-                C: "Needs improvement"
-            }[rk] + "</p>"
-            : "<p>" + why + "</p>") +
+            '<div class="mission-topline">' +
+                '<span class="mission-dot"></span>' +
+                'TRAIN NETWORK CONTROL SYSTEM' +
+                '<span class="mission-dot"></span>' +
+            '</div>' +
 
-        row("Final score", s.score + (nb ? " (new best)" : "")) +
-        row("Trains delivered", s.dl + " / " + d.n) +
-        row("Collisions", s.cr) +
-        row("Delayed trains", s.late) +
-        (win ? row("Time remaining", fmt(s.time)) : "") +
+            '<div class="mission-icon">' +
+                (win ? '✓' : '×') +
+            '</div>' +
 
-        (win && s.l < LV.length - 1
-            ? "<button onclick='go(" + (s.l + 1) + ")'>Next Level</button>"
-            : "") +
+            '<div class="mission-kicker">' +
+                (win ? 'OPERATIONS REPORT • SUCCESS' : 'OPERATIONS REPORT • FAILED') +
+            '</div>' +
 
-        "<button onclick='go(" + s.l + ")'>" +
-        (win ? "Replay Level" : "Restart Level") +
-        "</button>" +
+            '<h2>' +
+                (win ? 'MISSION ACCOMPLISHED' : 'MISSION FAILED') +
+            '</h2>' +
 
-        "<button onclick='menu()'>Main Menu</button></div>"
+            '<p class="mission-description">' +
+                (win ? rankText[rk] : why) +
+            '</p>' +
+
+            (win
+                ? '<div class="rank-panel">' +
+                    '<span>PERFORMANCE RANK</span>' +
+                    '<strong class="rank rank-' + rk + '">' + rk + '</strong>' +
+                    '<small>' + rankText[rk] + '</small>' +
+                  '</div>'
+                : '') +
+
+            '<div class="final-score-panel">' +
+                '<span>FINAL NETWORK SCORE</span>' +
+                '<strong>' + s.score.toLocaleString() + '</strong>' +
+                (nb ? '<em>NEW PERSONAL BEST</em>' : '<small>BEST SCORE: ' + best.toLocaleString() + '</small>') +
+            '</div>' +
+
+            '<div class="mission-stats">' +
+                row("Successful deliveries", s.dl + " / " + d.n, "✓") +
+                row("Collision incidents", s.cr, "⚠") +
+                row("Delayed trains", s.late, "◷") +
+                row("Wrong destinations", s.wr, "↗") +
+                row("Delivery accuracy", accuracy + "%", "◎") +
+                (win ? row("Time remaining", fmt(s.time), "◷") : '') +
+            '</div>' +
+
+            '<div class="mission-progress">' +
+                '<div><span>DELIVERY TARGET</span><b>' + Math.min(100, Math.round(s.dl / d.req * 100)) + '%</b></div>' +
+                '<div class="mission-progress-track"><i style="width:' + Math.min(100, s.dl / d.req * 100) + '%"></i></div>' +
+            '</div>' +
+
+            '<div class="mission-actions">' +
+                (win && s.l < LV.length - 1
+                    ? '<button class="mission-primary" onclick="go(' + (s.l + 1) + ')">NEXT LEVEL <span>→</span></button>'
+                    : '') +
+                '<button class="mission-secondary" onclick="go(' + s.l + ')">' +
+                    (win ? 'REPLAY LEVEL' : 'RETRY MISSION') +
+                '</button>' +
+                '<button class="mission-menu" onclick="menu()">MAIN MENU</button>' +
+            '</div>' +
+
+            '<div class="mission-footer">G0084 • RAIL CONTROL • MISSION ' + String(s.l + 1).padStart(2, "0") + '</div>' +
+        '</div>'
     );
 }
 
-/* ---------- rendering ---------- */
+/* ---------------- BACKGROUND ---------------- */
 
 const bg = document.createElement("canvas");
-
 bg.width = W;
 bg.height = H;
 
 (function () {
     const g = bg.getContext("2d");
 
-    let q = g.createLinearGradient(0, 0, 0, H);
-
-    q.addColorStop(0, "#0e1b2e");
-    q.addColorStop(1, "#0a1422");
+    const q = g.createLinearGradient(0, 0, 0, H);
+    q.addColorStop(0, "#12213a");
+    q.addColorStop(.55, "#0c192a");
+    q.addColorStop(1, "#081321");
 
     g.fillStyle = q;
     g.fillRect(0, 0, W, H);
 
-    let r = 7;
+    let seed = 7;
 
-    const rn = () => (r = r * 16807 % 2147483647) / 2147483647;
+    const rn = () => {
+        seed = seed * 16807 % 2147483647;
+        return (seed - 1) / 2147483646;
+    };
 
-    for (let i = 0; i < 1400; i++) {
-        g.fillStyle = "rgba(130,150,180," + rn() * .07 + ")";
-        g.fillRect(rn() * W, rn() * H, 2, 2);
+    // Distant buildings and industrial structures.
+    for (let i = 0; i < 28; i++) {
+        const x = rn() * W;
+        const y = rn() * H;
+        const w = 22 + rn() * 45;
+        const h = 18 + rn() * 38;
+
+        g.fillStyle = i % 2 ? "#15263a" : "#182b40";
+        g.fillRect(x, y, w, h);
+
+        g.fillStyle = "#263b51";
+        g.fillRect(x, y, w, 3);
+
+        for (let j = 0; j < 4; j++) {
+            g.fillStyle = "rgba(255,205,115,.18)";
+            g.fillRect(x + 5 + j * 9, y + 8, 4, 5);
+        }
     }
 
-    const seg = ED.concat("E3>M").map(k => {
-        const [a, b] = k.split(">"),
-            p = ND.find(n => n[0] == a),
-            q = ND.find(n => n[0] == b);
+    // Small terrain texture.
+    for (let i = 0; i < 1800; i++) {
+        g.fillStyle = "rgba(160,180,205," + (rn() * .055) + ")";
+        g.fillRect(rn() * W, rn() * H, 1.5, 1.5);
+    }
+
+    // Decorative vegetation away from main tracks.
+    const segments = ED.concat("E3>M").map(k => {
+        const [a, b] = k.split(">");
+        const p = ND.find(n => n[0] == a);
+        const q = ND.find(n => n[0] == b);
 
         return [p[1], p[2], q[1], q[2]];
     });
 
-    const dist = (x, y) => Math.min(
-        ...seg.map(([a, b, c, d]) => {
-            const l = Math.hypot(c - a, d - b),
-                t = Math.max(
-                    0,
-                    Math.min(
-                        1,
-                        ((x - a) * (c - a) + (y - b) * (d - b)) / (l * l)
-                    )
-                );
+    const dist = (x, y) => Math.min(...segments.map(([a, b, c, d]) => {
+        const l = Math.hypot(c - a, d - b);
+        const t = Math.max(0, Math.min(
+            1,
+            ((x - a) * (c - a) + (y - b) * (d - b)) / (l * l)
+        ));
 
-            return Math.hypot(
-                x - a - t * (c - a),
-                y - b - t * (d - b)
-            );
-        })
-    );
+        return Math.hypot(
+            x - a - t * (c - a),
+            y - b - t * (d - b)
+        );
+    }));
 
-    for (let i = 0; i < 4; i++) {
-        let x, y, n = 0;
+    for (let i = 0; i < 75; i++) {
+        let x = rn() * W;
+        let y = rn() * H;
 
-        do {
-            x = 60 + rn() * 880;
-            y = 30 + rn() * 500;
-        } while (dist(x, y) < 60 && n++ < 99);
+        if (dist(x, y) < 35) continue;
 
-        g.fillStyle = "#1a2638";
-        g.fillRect(x, y, 50, 34);
-
-        g.fillStyle = "#2a3a55";
-        g.fillRect(x, y, 50, 8);
-
-        g.fillStyle = "#ffd98a";
-
-        for (let k = 0; k < 4; k++) {
-            g.fillRect(x + 6 + k * 11, y + 16, 6, 8);
-        }
-    }
-
-    for (let i = 0; i < 55; i++) {
-        let x = rn() * W,
-            y = rn() * H;
-
-        if (dist(x, y) < 42) continue;
-
-        g.fillStyle = "rgba(0,0,0,.35)";
+        g.fillStyle = "#07101b";
         g.beginPath();
-        g.arc(x + 3, y + 4, 9, 0, 7);
+        g.arc(x + 3, y + 4, 10, 0, Math.PI * 2);
         g.fill();
 
         g.fillStyle = "#17402c";
         g.beginPath();
-        g.arc(x, y, 9, 0, 7);
+        g.arc(x, y, 9, 0, Math.PI * 2);
         g.fill();
 
-        g.fillStyle = "#22603f";
+        g.fillStyle = "#286144";
         g.beginPath();
-        g.arc(x - 2, y - 2, 5, 0, 7);
+        g.arc(x - 2, y - 2, 5, 0, Math.PI * 2);
         g.fill();
     }
 
-    q = g.createRadialGradient(W / 2, H / 2, 250, W / 2, H / 2, 650);
+    const shade = g.createRadialGradient(W / 2, H / 2, 240, W / 2, H / 2, 680);
+    shade.addColorStop(0, "rgba(0,0,0,0)");
+    shade.addColorStop(1, "rgba(0,0,0,.52)");
 
-    q.addColorStop(0, "rgba(0,0,0,0)");
-    q.addColorStop(1, "rgba(0,0,0,.55)");
-
-    g.fillStyle = q;
+    g.fillStyle = shade;
     g.fillRect(0, 0, W, H);
 })();
+
+/* ---------------- DRAW HELPERS ---------------- */
 
 function rr(x, y, w, h, r) {
     cx.beginPath();
 
-    cx.roundRect
-        ? cx.roundRect(x, y, w, h, r)
-        : cx.rect(x, y, w, h);
+    if (cx.roundRect) {
+        cx.roundRect(x, y, w, h, r);
+    } else {
+        cx.rect(x, y, w, h);
+    }
 }
 
 function path(e) {
@@ -803,87 +868,130 @@ function path(e) {
     cx.lineTo(e.x2, e.y2);
 }
 
-function train(x, y, a, col, cars, lit, brk) {
-    cx.save();
-
-    cx.translate(x, y);
-    cx.rotate(a);
-
-    if (lit) {
-        const g = cx.createLinearGradient(0, 0, 80, 0);
-
-        g.addColorStop(0, "rgba(255,240,180," + (.3 + .05 * Math.sin(Date.now() / 150)) + ")");
-        g.addColorStop(1, "rgba(255,240,180,0)");
-
-        cx.fillStyle = g;
-        cx.beginPath();
-        cx.moveTo(0, -3);
-        cx.lineTo(80, -20);
-        cx.lineTo(80, 20);
-        cx.lineTo(0, 3);
-        cx.fill();
-    }
-
-    for (let i = 0; i <= cars; i++) {
-        const x0 = -(i + 1) * 30 + 2;
-
-        cx.fillStyle = "rgba(0,0,0,.4)";
-        rr(x0 + 2, -4.5, 28, 13, 3);
-        cx.fill();
-
-        cx.fillStyle = i ? "#46536b" : col;
-        rr(x0, -6.5, 28, 13, 3);
-        cx.fill();
-
-        cx.strokeStyle = "#0006";
-        cx.lineWidth = 1;
-        cx.stroke();
-
-        cx.fillStyle = i ? col : "rgba(255,255,255,.28)";
-        cx.fillRect(x0 + 3, -1.2, 22, 2.4);
-
-        cx.fillStyle = "#cfe6ff";
-
-        if (i) {
-            for (let k = 0; k < 4; k++) {
-                cx.fillRect(x0 + 4 + k * 6, -5, 4, 2.4);
-                cx.fillRect(x0 + 4 + k * 6, 2.6, 4, 2.4);
-            }
-        } else {
-            cx.fillStyle = "#0b1424";
-            cx.fillRect(x0 + 20, -5, 6, 10);
-
-            cx.fillStyle = "#fff7c8";
-            cx.fillRect(x0 + 27, -5, 1.6, 2);
-            cx.fillRect(x0 + 27, 3, 1.6, 2);
-        }
-
-        if (brk && Math.random() < .5) {
-            cx.fillStyle = "#ffb84a";
-
-            cx.fillRect(
-                x0 + Math.random() * 26,
-                Math.random() < .5 ? -7 : 6,
-                1.6,
-                1.6
-            );
-        }
-    }
-
-    cx.restore();
+function line(x1, y1, x2, y2, color, width) {
+    cx.beginPath();
+    cx.moveTo(x1, y1);
+    cx.lineTo(x2, y2);
+    cx.strokeStyle = color;
+    cx.lineWidth = width;
+    cx.stroke();
 }
 
-function at(t, d) {
-    const l = [t.e].concat(t.pe);
+/* ---------------- RAILWAY TRACK GRAPHICS ---------------- */
 
-    let i = 0,
-        s = t.s - d,
-        e = E[l[0]];
+function drawTrack(e) {
+    const dx = e.x2 - e.x1;
+    const dy = e.y2 - e.y1;
+    const len = e.len;
+    const nx = -dy / len;
+    const ny = dx / len;
+
+    // Gravel and track foundation.
+    path(e);
+    cx.strokeStyle = "#080e18";
+    cx.lineWidth = 27;
+    cx.lineCap = "round";
+    cx.stroke();
+
+    path(e);
+    cx.strokeStyle = "#343b45";
+    cx.lineWidth = 22;
+    cx.stroke();
+
+    path(e);
+    cx.strokeStyle = "#51483d";
+    cx.lineWidth = 16;
+    cx.stroke();
+
+    // Ballast stones.
+    for (let d = 9; d < len - 5; d += 13) {
+        const x = e.x1 + e.ux * d;
+        const y = e.y1 + e.uy * d;
+
+        for (let side = -1; side <= 1; side += 2) {
+            const ox = x + nx * side * (7 + Math.sin(d * .17) * 1.5);
+            const oy = y + ny * side * (7 + Math.sin(d * .17) * 1.5);
+
+            cx.fillStyle = "#746b5b";
+            cx.fillRect(ox - 1, oy - 1, 2, 2);
+        }
+    }
+
+    // Wooden sleepers with metal fasteners.
+    for (let d = 5; d < len - 3; d += 12) {
+        const x = e.x1 + e.ux * d;
+        const y = e.y1 + e.uy * d;
+
+        cx.save();
+        cx.translate(x, y);
+        cx.rotate(e.ang);
+
+        cx.fillStyle = "#111820";
+        cx.fillRect(-3, -11, 7, 22);
+
+        cx.fillStyle = "#6f5945";
+        cx.fillRect(-2.5, -10, 5, 20);
+
+        cx.fillStyle = "#a18a6c";
+        cx.fillRect(-2, -9, 4, 18);
+
+        cx.fillStyle = "#30333a";
+        cx.fillRect(-3, -6, 6, 1.3);
+        cx.fillRect(-3, 5, 6, 1.3);
+
+        cx.restore();
+    }
+
+    // Rail shadows.
+    [-3.7, 3.7].forEach(o => {
+        line(
+            e.x1 + nx * o,
+            e.y1 + ny * o + 1.5,
+            e.x2 + nx * o,
+            e.y2 + ny * o + 1.5,
+            "#05080e",
+            3.5
+        );
+    });
+
+    // Steel rails.
+    [-3.7, 3.7].forEach(o => {
+        line(
+            e.x1 + nx * o,
+            e.y1 + ny * o,
+            e.x2 + nx * o,
+            e.y2 + ny * o,
+            "#aab6c5",
+            2.6
+        );
+
+        line(
+            e.x1 + nx * o - .5,
+            e.y1 + ny * o - .5,
+            e.x2 + nx * o - .5,
+            e.y2 + ny * o - .5,
+            "#e0e8ef",
+            .8
+        );
+    });
+
+    cx.lineCap = "butt";
+}
+
+/* ---------------- TRAIN GRAPHICS ---------------- */
+
+function at(t, d) {
+    const l = [t.e].concat(t.pe || []);
+    let i = 0;
+    let s = t.s - d;
+    let e = E[l[0]];
 
     while (s < 0 && i + 1 < l.length) {
         e = E[l[++i]];
         s += e.len;
     }
+
+    s = Math.max(0, Math.min(e.len, s));
 
     return [
         e.x1 + e.ux * s,
@@ -891,324 +999,568 @@ function at(t, d) {
     ];
 }
 
-function car(x, y, a, col, lo, ty, i, last) {
+function car(x, y, a, col, loco, ty, i, last, wheelPhase) {
     cx.save();
-
     cx.translate(x, y);
     cx.rotate(a);
 
-    cx.fillStyle = "rgba(0,0,0,.45)";
-    rr(-12, -3, 30, 14, 4);
+    const freight = ty == "F";
+    const width = loco ? 34 : 29;
+
+    // Ground shadow.
+    cx.fillStyle = "rgba(0,0,0,.48)";
+    rr(-16, -5, width + 4, 14, 4);
     cx.fill();
 
-    cx.fillStyle = "#1a1f2a";
-    cx.fillRect(-17, -1, 4, 2);
+    // Bogies and wheels.
+    const wheels = [-9, 9];
 
-    const F = ty == "F";
+    wheels.forEach(wx => {
+        cx.fillStyle = "#10151d";
 
-    cx.beginPath();
-
-    if (lo) {
-        cx.moveTo(-14, -6.5);
-        cx.lineTo(7, -6.5);
-        cx.quadraticCurveTo(19, -6, 22, 0);
-        cx.quadraticCurveTo(19, 6, 7, 6.5);
-        cx.lineTo(-14, 6.5);
-        cx.closePath();
-    } else {
-        rr(-14, -6.5, 28, 13, 2);
-    }
-
-    cx.fillStyle = col;
-    cx.fill();
-
-    cx.strokeStyle = "#0009";
-    cx.lineWidth = 1;
-    cx.stroke();
-
-    cx.save();
-    cx.clip();
-
-    let g = cx.createLinearGradient(0, -6.5, 0, 6.5);
-
-    g.addColorStop(0, "rgba(255,255,255,.45)");
-    g.addColorStop(.45, "rgba(255,255,255,0)");
-    g.addColorStop(1, "rgba(0,0,0,.4)");
-
-    cx.fillStyle = g;
-    cx.fillRect(-16, -7, 42, 14);
-
-    if (!lo) {
-        cx.fillStyle = "rgba(0,0,0,.16)";
-        cx.fillRect(-16, -7, 42, 14);
-    }
-
-    cx.fillStyle = "rgba(255,255,255,.85)";
-    cx.fillRect(-16, -6.5, 42, 1.8);
-    cx.fillRect(-16, 4.7, 42, 1.8);
-
-    if (F && !lo) {
-        cx.strokeStyle = "rgba(0,0,0,.35)";
-        cx.lineWidth = .8;
-        cx.beginPath();
-
-        for (let k = 0; k < 7; k++) {
-            cx.moveTo(-12 + k * 4, -5);
-            cx.lineTo(-12 + k * 4, 5);
-        }
-
-        cx.stroke();
-
-    } else {
-        cx.fillStyle = "rgba(55,66,88,.6)";
-        cx.fillRect(-12, -2.2, 22, 4.4);
-
-        cx.fillStyle = "#9aa6b8";
-        cx.fillRect(-9, -1.6, 5, 3.2);
-        cx.fillRect(1, -1.6, 5, 3.2);
-
-        cx.fillStyle = "#1d3a5c";
-
-        for (let k = 0; k < (lo ? 3 : 6); k++) {
-            cx.fillRect(-12 + k * 4.2, -4.7, 3, 1.7);
-            cx.fillRect(-12 + k * 4.2, 3, 3, 1.7);
-        }
-
-        if (i == 1 || (F && lo)) {
-            cx.strokeStyle = "#15181f";
-            cx.lineWidth = .9;
+        [-7, 7].forEach(wy => {
             cx.beginPath();
-            cx.moveTo(-4, -3.2);
-            cx.lineTo(2, 0);
-            cx.lineTo(-4, 3.2);
-            cx.stroke();
-        }
-    }
+            cx.arc(wx, wy, 3.1, 0, Math.PI * 2);
+            cx.fill();
 
-    if (lo) {
-        cx.fillStyle = "#0e2036";
+            cx.strokeStyle = "#9aa4b2";
+            cx.lineWidth = .8;
+            cx.beginPath();
+            cx.arc(wx, wy, 1.5, 0, Math.PI * 2);
+            cx.stroke();
+        });
+    });
+
+    // Main carriage body.
+    if (loco) {
+        const body = cx.createLinearGradient(0, -9, 0, 9);
+        body.addColorStop(0, "#f4f7fb");
+        body.addColorStop(.25, col);
+        body.addColorStop(.72, col);
+        body.addColorStop(1, "#182337");
+
+        cx.fillStyle = body;
         cx.beginPath();
-        cx.moveTo(8, -4.6);
-        cx.lineTo(15, -3);
-        cx.lineTo(15, 3);
-        cx.lineTo(8, 4.6);
+        cx.moveTo(-15, -7);
+        cx.lineTo(9, -7);
+        cx.quadraticCurveTo(18, -6, 19, 0);
+        cx.quadraticCurveTo(18, 6, 9, 7);
+        cx.lineTo(-15, 7);
         cx.closePath();
         cx.fill();
 
-        cx.fillStyle = "rgba(140,190,255,.35)";
-        cx.fillRect(10, -3.6, 3, 1.2);
-    }
+        cx.strokeStyle = "#dce8f5";
+        cx.lineWidth = .8;
+        cx.stroke();
 
-    cx.restore();
+        // Front windshield.
+        cx.fillStyle = "#10253c";
+        cx.beginPath();
+        cx.moveTo(9, -5);
+        cx.lineTo(16, -3);
+        cx.lineTo(16, 3);
+        cx.lineTo(9, 5);
+        cx.closePath();
+        cx.fill();
 
-    cx.fillStyle = "#0c0f14";
+        cx.fillStyle = "#8dbbe5";
+        cx.fillRect(10, -3.5, 4, 1.3);
 
-    [-9, 9].forEach(w => {
-        cx.fillRect(w - 3.2, -7.7, 6.4, 1.7);
-        cx.fillRect(w - 3.2, 6, 6.4, 1.7);
-    });
+        // Front bumper.
+        cx.fillStyle = "#d7e0e9";
+        cx.fillRect(17, -3, 2, 6);
 
-    if (lo) {
-        cx.shadowColor = "#fff2b0";
-        cx.shadowBlur = 8;
-        cx.fillStyle = "#fff7c8";
+        // Headlights.
+        cx.shadowColor = "#fff0ad";
+        cx.shadowBlur = 10;
+        cx.fillStyle = "#fff8d8";
 
-        [-2.3, 2.3].forEach(o => {
+        [-3.5, 3.5].forEach(wy => {
             cx.beginPath();
-            cx.arc(20, o, 1.4, 0, 7);
+            cx.arc(18, wy, 1.5, 0, Math.PI * 2);
             cx.fill();
         });
 
         cx.shadowBlur = 0;
+
+        // Side windows.
+        cx.fillStyle = "#132d49";
+
+        for (let k = 0; k < 3; k++) {
+            cx.fillRect(-9 + k * 5.5, -5, 3.5, 3);
+        }
+
+        // Livery stripe.
+        cx.fillStyle = "#f5f7fb";
+        cx.fillRect(-12, 3.3, 25, 1.5);
+
+    } else {
+        const body = cx.createLinearGradient(0, -7, 0, 7);
+        body.addColorStop(0, "#e7edf6");
+        body.addColorStop(.25, col);
+        body.addColorStop(.8, col);
+        body.addColorStop(1, "#111b2a");
+
+        cx.fillStyle = body;
+
+        if (freight) {
+            rr(-14, -6.5, 28, 13, 1);
+        } else {
+            rr(-14, -6.5, 28, 13, 3);
+        }
+
+        cx.fill();
+
+        cx.strokeStyle = "rgba(255,255,255,.55)";
+        cx.lineWidth = .7;
+        cx.stroke();
+
+        if (freight) {
+            // Freight container ribs.
+            cx.strokeStyle = "rgba(12,20,32,.6)";
+            cx.lineWidth = 1;
+
+            for (let k = 0; k < 7; k++) {
+                line(-11 + k * 3.5, -5, -11 + k * 3.5, 5, "rgba(12,20,32,.6)", 1);
+            }
+
+            cx.fillStyle = "rgba(255,255,255,.55)";
+            cx.fillRect(-11, -4.8, 20, 1.1);
+
+        } else {
+            // Passenger windows.
+            for (let k = 0; k < 5; k++) {
+                cx.fillStyle = "#122a43";
+                rr(-11 + k * 4.5, -4.6, 3.2, 3.4, .7);
+                cx.fill();
+
+                cx.fillStyle = "rgba(155,205,245,.55)";
+                cx.fillRect(-10.5 + k * 4.5, -4.2, 1, 2.2);
+            }
+
+            cx.fillStyle = "#f4f7fb";
+            cx.fillRect(-12, 3.6, 24, 1.3);
+        }
     }
 
+    // Roof highlight and panel details.
+    cx.fillStyle = "rgba(255,255,255,.2)";
+    cx.fillRect(-13, -6.3, 24, 1);
+
+    cx.fillStyle = "#202a38";
+    cx.fillRect(-3, -8, 7, 1.5);
+
+    // Coupling.
+    cx.fillStyle = "#687482";
+    cx.fillRect(-17, -1, 3, 2);
+
+    // Rear marker lights.
     if (last) {
-        cx.fillStyle = "#ff3b3b";
-        cx.fillRect(-15, -4, 1.4, 2);
-        cx.fillRect(-15, 2, 1.4, 2);
+        cx.shadowColor = "#ff3838";
+        cx.shadowBlur = 7;
+        cx.fillStyle = "#ff4747";
+        cx.fillRect(-15, -4, 2, 2.5);
+        cx.fillRect(-15, 2, 2, 2.5);
+        cx.shadowBlur = 0;
+    }
+
+    // Brake glow.
+    if (S && S.over === 0 && S.time > 0 && ty && loco) {
+        // Small red rear marker remains visible during braking.
     }
 
     cx.restore();
-}
-
-function mt(x, y, col, n, ty) {
-    for (let i = n; i >= 0; i--) {
-        car(x - 15 - 30 * i, y, 0, col, !i, ty, i, i == n);
-    }
-}
-
-function station(n) {
-    const c = DC[n.d],
-        x = n.x,
-        y = n.y,
-        t = Date.now() / 1000;
-
-    const gl = cx.createRadialGradient(x - 30, y - 20, 10, x - 30, y - 20, 115);
-
-    gl.addColorStop(0, c + "38");
-    gl.addColorStop(1, c + "00");
-
-    cx.fillStyle = gl;
-    cx.fillRect(x - 150, y - 100, 230, 150);
-
-    cx.fillStyle = "#1b2640";
-    rr(x - 100, y - 74, 134, 34, 4);
-    cx.fill();
-
-    cx.fillStyle = c + "55";
-    cx.fill();
-
-    cx.strokeStyle = "#0008";
-    cx.lineWidth = 1;
-    cx.stroke();
-
-    cx.fillStyle = c;
-    cx.fillRect(x - 100, y - 74, 134, 6);
-
-    cx.fillStyle = "#ffd98a";
-
-    for (let k = 0; k < 6; k++) {
-        cx.fillRect(x - 90 + k * 20, y - 62, 10, 9);
-    }
-
-    cx.fillStyle = c;
-    rr(x - 70, y - 93, 96, 17, 4);
-    cx.fill();
-
-    cx.fillStyle = "#07101f";
-    cx.font = "bold 11px Rajdhani,sans-serif";
-    cx.fillText(DS[n.d] + " " + DN[n.d].toUpperCase(), x - 64, y - 80);
-
-    let g = cx.createLinearGradient(0, y - 30, 0, y - 12);
-
-    g.addColorStop(0, "#9aa5b8");
-    g.addColorStop(1, "#6b768b");
-
-    cx.fillStyle = g;
-    cx.fillRect(x - 104, y - 30, 142, 18);
-
-    cx.strokeStyle = "rgba(0,0,0,.18)";
-    cx.lineWidth = 1;
-    cx.beginPath();
-
-    for (let k = 0; k < 12; k++) {
-        cx.moveTo(x - 104 + k * 12, y - 30);
-        cx.lineTo(x - 104 + k * 12, y - 12);
-    }
-
-    cx.stroke();
-
-    cx.fillStyle = "#ffcc33";
-    cx.fillRect(x - 104, y - 14, 142, 2);
-
-    cx.fillStyle = "#0b1424";
-    cx.font = "bold 8px sans-serif";
-    cx.fillText("PLATFORM " + (n.d + 1), x - 98, y - 18);
-
-    for (let k = 0; k < 7; k++) {
-        cx.fillStyle = ["#e8b4a0", "#9fc3e8", "#f2d36b", "#c9a3e8"][k % 4];
-
-        cx.beginPath();
-        cx.arc(
-            x - 30 + ((k * 29 + n.d * 17) % 64),
-            y - 23 + Math.sin(t * 2 + k) * .7,
-            2.2,
-            0,
-            7
-        );
-        cx.fill();
-    }
-
-    cx.fillStyle = c + "d0";
-    rr(x - 100, y - 36, 134, 15, 3);
-    cx.fill();
-
-    cx.fillStyle = "#fff";
-    cx.fillRect(x - 100, y - 22, 134, 2);
-
-    cx.fillStyle = "#aab5c8";
-
-    for (let k = 0; k < 5; k++) {
-        cx.fillRect(x - 96 + k * 30, y - 21, 2, 8);
-    }
-
-    for (let k = 0; k < 2; k++) {
-        const lx = x - 70 + k * 70,
-            r = cx.createRadialGradient(lx, y - 26, 1, lx, y - 26, 16);
-
-        r.addColorStop(0, "rgba(255,230,160,.5)");
-        r.addColorStop(1, "rgba(255,230,160,0)");
-
-        cx.fillStyle = r;
-        cx.fillRect(lx - 16, y - 42, 32, 32);
-
-        cx.fillStyle = "#fff3c0";
-        cx.beginPath();
-        cx.arc(lx, y - 26, 2, 0, 7);
-        cx.fill();
-    }
-
-    cx.fillStyle = "#c0392b";
-    cx.fillRect(x + 6, y - 9, 6, 18);
-
-    cx.fillStyle = "#fff";
-    cx.fillRect(x + 6, y - 5, 6, 2);
-    cx.fillRect(x + 6, y + 3, 6, 2);
-
-    cx.fillStyle = "rgba(255,176,32," + (.5 + .5 * Math.sin(t * 5)) + ")";
-    cx.beginPath();
-    cx.arc(x + 9, y - 13, 2.6, 0, 7);
-    cx.fill();
 }
 
 function trainT(t, col, n) {
-    const h = at(t, 0),
-        f = at(t, 5),
-        r = at(t, 25),
-        a = Math.atan2(f[1] - r[1], f[0] - r[0]);
+    const h = at(t, 0);
+    const f = at(t, 5);
+    const r = at(t, 25);
+    const a = Math.atan2(f[1] - r[1], f[0] - r[0]);
 
+    // Animated headlight beam.
     cx.save();
-
     cx.translate(h[0], h[1]);
     cx.rotate(a);
 
-    const g = cx.createLinearGradient(0, 0, 85, 0);
+    const pulse = .28 + .06 * Math.sin(visualTime * 5);
+    const beam = cx.createLinearGradient(0, 0, 100, 0);
 
-    g.addColorStop(0, "rgba(255,240,180," + (.32 + .05 * Math.sin(Date.now() / 150)) + ")");
-    g.addColorStop(1, "rgba(255,240,180,0)");
+    beam.addColorStop(0, "rgba(255,240,180," + pulse + ")");
+    beam.addColorStop(1, "rgba(255,240,180,0)");
 
-    cx.fillStyle = g;
+    cx.fillStyle = beam;
     cx.beginPath();
-    cx.moveTo(0, -3);
-    cx.lineTo(85, -22);
-    cx.lineTo(85, 22);
-    cx.lineTo(0, 3);
+    cx.moveTo(10, -3);
+    cx.lineTo(100, -23);
+    cx.lineTo(100, 23);
+    cx.lineTo(10, 3);
+    cx.closePath();
     cx.fill();
 
     cx.restore();
 
+    // Carriages follow the actual track path.
     for (let i = n; i >= 0; i--) {
-        const p = at(t, 30 * i + 5),
-            q = at(t, 30 * i + 25);
+        const p = at(t, 30 * i + 5);
+        const q = at(t, 30 * i + 25);
+        const angle = Math.atan2(p[1] - q[1], p[0] - q[0]);
+
+        const bob = Math.sin(t.anim * 12 - i * .7) * Math.min(.45, t.v / 180);
 
         car(
             (p[0] + q[0]) / 2,
-            (p[1] + q[1]) / 2,
-            Math.atan2(p[1] - q[1], p[0] - q[0]),
+            (p[1] + q[1]) / 2 + bob,
+            angle,
             col,
             !i,
             t.ty,
             i,
-            i == n
+            i == n,
+            t.wheel
         );
     }
 }
+
+/* ---------------- STATIONS ---------------- */
+
+function station(n) {
+    const c = DC[n.d];
+    const x = n.x;
+    const y = n.y;
+    const t = visualTime;
+
+    // Station area glow.
+    const gl = cx.createRadialGradient(x - 35, y - 20, 8, x - 35, y - 20, 120);
+    gl.addColorStop(0, c + "35");
+    gl.addColorStop(1, c + "00");
+
+    cx.fillStyle = gl;
+    cx.fillRect(x - 155, y - 110, 235, 170);
+
+    // Platform shadow.
+    cx.fillStyle = "rgba(0,0,0,.35)";
+    rr(x - 111, y - 32, 154, 27, 4);
+    cx.fill();
+
+    // Platform base.
+    const platform = cx.createLinearGradient(0, y - 31, 0, y - 7);
+    platform.addColorStop(0, "#aeb9c8");
+    platform.addColorStop(.45, "#768397");
+    platform.addColorStop(1, "#3c4a5f");
+
+    cx.fillStyle = platform;
+    rr(x - 108, y - 34, 150, 23, 3);
+    cx.fill();
+
+    // Platform tile divisions.
+    cx.strokeStyle = "rgba(18,30,46,.35)";
+    cx.lineWidth = 1;
+
+    for (let k = 0; k < 13; k++) {
+        line(x - 105 + k * 12, y - 33, x - 105 + k * 12, y - 12, "rgba(18,30,46,.35)", 1);
+    }
+
+    // Yellow safety line.
+    cx.fillStyle = "#ffd34f";
+    cx.fillRect(x - 107, y - 14, 148, 2);
+
+    // Platform edge warning marks.
+    for (let k = 0; k < 15; k++) {
+        cx.fillStyle = k % 2 ? "#f3f5f7" : "#f5bd36";
+        cx.fillRect(x - 105 + k * 10, y - 10, 5, 2);
+    }
+
+    // Station building.
+    cx.fillStyle = "rgba(0,0,0,.4)";
+    rr(x - 103, y - 81, 138, 36, 4);
+    cx.fill();
+
+    const wall = cx.createLinearGradient(0, y - 82, 0, y - 45);
+    wall.addColorStop(0, "#354761");
+    wall.addColorStop(1, "#18283d");
+
+    cx.fillStyle = wall;
+    rr(x - 106, y - 84, 138, 36, 4);
+    cx.fill();
+
+    cx.strokeStyle = "#70839e";
+    cx.lineWidth = 1;
+    cx.stroke();
+
+    // Station roof.
+    cx.fillStyle = "#243750";
+    cx.beginPath();
+    cx.moveTo(x - 112, y - 82);
+    cx.lineTo(x - 93, y - 96);
+    cx.lineTo(x + 27, y - 96);
+    cx.lineTo(x + 39, y - 82);
+    cx.closePath();
+    cx.fill();
+
+    cx.strokeStyle = "#6d829d";
+    cx.stroke();
+
+    // Roof highlight.
+    line(x - 91, y - 94, x + 26, y - 94, "#9fb4ce", 1);
+
+    // Illuminated station windows.
+    for (let k = 0; k < 5; k++) {
+        const wx = x - 95 + k * 25;
+
+        cx.fillStyle = "#101d2e";
+        rr(wx, y - 73, 15, 17, 2);
+        cx.fill();
+
+        cx.fillStyle = "rgba(255,211,130,.8)";
+        rr(wx + 2, y - 71, 11, 13, 1);
+        cx.fill();
+
+        cx.fillStyle = "rgba(255,255,255,.2)";
+        cx.fillRect(wx + 3, y - 70, 2, 11);
+    }
+
+    // Station name sign.
+    cx.shadowColor = c;
+    cx.shadowBlur = 10;
+    cx.fillStyle = c;
+    rr(x - 78, y - 108, 100, 17, 4);
+    cx.fill();
+    cx.shadowBlur = 0;
+
+    cx.fillStyle = "#07101e";
+    cx.font = "bold 10px Orbitron, sans-serif";
+    cx.textAlign = "center";
+    cx.fillText(DN[n.d].toUpperCase(), x - 28, y - 96);
+    cx.textAlign = "left";
+
+    // Platform number sign.
+    cx.fillStyle = "#10243b";
+    rr(x + 15, y - 48, 26, 14, 3);
+    cx.fill();
+
+    cx.fillStyle = "#f8d98b";
+    cx.font = "bold 8px sans-serif";
+    cx.textAlign = "center";
+    cx.fillText("P" + (n.d + 1), x + 28, y - 38);
+    cx.textAlign = "left";
+
+    // Lamp posts and animated light glow.
+    for (let k = 0; k < 2; k++) {
+        const lx = x - 77 + k * 90;
+
+        line(lx, y - 35, lx, y - 70, "#8394aa", 2);
+        line(lx - 5, y - 70, lx + 5, y - 70, "#a9b8c9", 2);
+
+        const glow = cx.createRadialGradient(lx, y - 67, 1, lx, y - 67, 23);
+        glow.addColorStop(0, "rgba(255,231,166,.28)");
+        glow.addColorStop(1, "rgba(255,231,166,0)");
+
+        cx.fillStyle = glow;
+        cx.fillRect(lx - 23, y - 90, 46, 46);
+
+        cx.shadowColor = "#ffe6a5";
+        cx.shadowBlur = 8;
+        cx.fillStyle = "#fff1c1";
+        cx.beginPath();
+        cx.arc(lx, y - 67, 2, 0, Math.PI * 2);
+        cx.fill();
+        cx.shadowBlur = 0;
+    }
+
+    // Waiting passengers.
+    const people = ["#e8b4a0", "#9fc3e8", "#f2d36b", "#c9a3e8"];
+
+    for (let k = 0; k < 7; k++) {
+        const px = x - 30 + ((k * 29 + n.d * 17) % 64);
+        const py = y - 23 + Math.sin(t * 2 + k) * .6;
+
+        cx.fillStyle = people[k % people.length];
+        cx.beginPath();
+        cx.arc(px, py, 2, 0, Math.PI * 2);
+        cx.fill();
+
+        cx.fillStyle = "#263a52";
+        cx.fillRect(px - 1.3, py + 2, 2.6, 5);
+    }
+
+    // Station signal indicator.
+    cx.fillStyle = "#aeb9c8";
+    cx.fillRect(x + 7, y - 8, 2, 18);
+
+    cx.fillStyle = "#17263a";
+    rr(x + 2, y - 17, 12, 12, 3);
+    cx.fill();
+
+    cx.fillStyle = c;
+    cx.shadowColor = c;
+    cx.shadowBlur = 8;
+    cx.beginPath();
+    cx.arc(x + 8, y - 11, 2.7, 0, Math.PI * 2);
+    cx.fill();
+    cx.shadowBlur = 0;
+}
+
+/* ---------------- JUNCTION GRAPHICS ---------------- */
+
+function junction(n) {
+    const pulse = .5 + .5 * Math.sin(visualTime * 3);
+    const e = nextE(n);
+
+    // Switch base.
+    cx.fillStyle = "#080f1b";
+    cx.beginPath();
+    cx.arc(n.x, n.y, 18, 0, Math.PI * 2);
+    cx.fill();
+
+    cx.strokeStyle = "#7588a4";
+    cx.lineWidth = 2;
+    cx.stroke();
+
+    // Route glow.
+    if (e) {
+        cx.shadowColor = "#4aa3ff";
+        cx.shadowBlur = 8 + pulse * 6;
+
+        line(
+            n.x,
+            n.y,
+            n.x + e.ux * 78,
+            n.y + e.uy * 78,
+            "rgba(74,163,255,.75)",
+            3
+        );
+
+        cx.shadowBlur = 0;
+    }
+
+    // Animated switch blade.
+    n.sa += (n.sw - n.sa) * Math.min(1, .16);
+
+    const i = Math.floor(n.sa);
+    const f = n.sa - i;
+    const a = E[n.outs[Math.min(i, n.outs.length - 1)]];
+    const b = E[n.outs[Math.min(i + 1, n.outs.length - 1)]];
+
+    if (a && b) {
+        const ux = a.ux + (b.ux - a.ux) * f;
+        const uy = a.uy + (b.uy - a.uy) * f;
+
+        line(n.x, n.y, n.x + ux * 22, n.y + uy * 22, "#f5f8ff", 3);
+    }
+
+    cx.beginPath();
+    cx.arc(n.x, n.y, 13, 0, Math.PI * 2);
+    cx.strokeStyle = "rgba(74,163,255," + (.5 + .45 * pulse) + ")";
+    cx.lineWidth = 2;
+    cx.stroke();
+
+    cx.fillStyle = "#c8d7ed";
+    cx.font = "bold 10px Orbitron, sans-serif";
+    cx.textAlign = "center";
+    cx.fillText(n.id, n.x, n.y - 21);
+    cx.textAlign = "left";
+}
+
+/* ---------------- ANIMATED SIGNALS ---------------- */
+
+function drawSignal(e) {
+    const state = sigS(e);
+    const p = sp(e);
+    const pulse = .5 + .5 * Math.sin(visualTime * 5);
+    const blink = Math.sin(visualTime * 9) > 0;
+
+    // Signal pole.
+    line(
+        e.x2 - e.ux * 40,
+        e.y2 - e.uy * 40,
+        p[0],
+        p[1] + 14,
+        "#64758b",
+        2.5
+    );
+
+    // Base.
+    cx.fillStyle = "#182638";
+    rr(p[0] - 7, p[1] + 10, 14, 4, 2);
+    cx.fill();
+
+    // Signal casing.
+    cx.fillStyle = "#080d16";
+    rr(p[0] - 8, p[1] - 17, 16, 34, 5);
+    cx.fill();
+
+    cx.strokeStyle = "#63758d";
+    cx.lineWidth = 1;
+    cx.stroke();
+
+    const lights = [
+        ["R", "#ff4545"],
+        ["Y", "#ffb020"],
+        ["G", "#2fd06b"]
+    ];
+
+    lights.forEach(([key, color], i) => {
+        const y = p[1] - 10 + i * 10;
+        const active = state == key;
+        const flashing = active && (key == "Y" || key == "R") && blink;
+
+        cx.fillStyle = "#18202c";
+        cx.beginPath();
+        cx.arc(p[0], y, 4.2, 0, Math.PI * 2);
+        cx.fill();
+
+        cx.fillStyle = active && !flashing ? color : "#303946";
+
+        if (active) {
+            cx.shadowColor = color;
+            cx.shadowBlur = 9 + pulse * 8;
+        }
+
+        cx.beginPath();
+        cx.arc(p[0], y, active ? 3.2 : 2.8, 0, Math.PI * 2);
+        cx.fill();
+        cx.shadowBlur = 0;
+
+        if (active) {
+            cx.strokeStyle = color;
+            cx.globalAlpha = .3 + pulse * .35;
+            cx.beginPath();
+            cx.arc(p[0], y, 6 + pulse * 2, 0, Math.PI * 2);
+            cx.stroke();
+            cx.globalAlpha = 1;
+        }
+    });
+
+    // Signal label.
+    cx.fillStyle = state == "R" ? "#ff8585" : state == "Y" ? "#ffd16a" : "#83f2a8";
+    cx.font = "bold 8px Rajdhani, sans-serif";
+    cx.textAlign = "center";
+    cx.fillText(state == "R" ? "STOP" : state == "Y" ? "CAUTION" : "GO", p[0], p[1] + 27);
+    cx.textAlign = "left";
+
+    // Hold indicator.
+    if (e.hold) {
+        cx.fillStyle = "#ff4545";
+        cx.font = "bold 9px sans-serif";
+        cx.fillText("HOLD", p[0] + 12, p[1] - 10);
+    }
+}
+
+function sp(e) {
+    return [
+        e.x2 - e.ux * 40 - e.uy * 18,
+        e.y2 - e.uy * 40 + e.ux * 18
+    ];
+}
+
+/* ---------------- MAIN RENDER ---------------- */
 
 function draw() {
     cx.setTransform(sc, 0, 0, sc, 0, 0);
 
     if (S && S.shake > 0) {
-        S.shake -= .016;
+        S.shake = Math.max(0, S.shake - .016);
 
         cx.translate(
             (Math.random() - .5) * 10 * S.shake,
@@ -1220,108 +1572,43 @@ function draw() {
 
     if (!E) return;
 
-    const es = Object.values(E),
-        now = Date.now();
+    const es = Object.values(E);
+    const now = visualTime;
 
-    cx.lineCap = "round";
+    // Track system.
+    es.forEach(drawTrack);
 
-    es.forEach(e => {
-        path(e);
-        cx.strokeStyle = "#262e3b";
-        cx.lineWidth = 17;
-        cx.stroke();
-    });
-
-    cx.lineCap = "butt";
-
-    es.forEach(e => {
-        path(e);
-        cx.strokeStyle = "#6b5a48";
-        cx.lineWidth = 12;
-        cx.setLineDash([3, 6]);
-        cx.stroke();
-    });
-
-    cx.setLineDash([]);
-    cx.lineCap = "round";
-
-    es.forEach(e => {
-        [-3.6, 3.6].forEach(o => {
-            cx.beginPath();
-
-            cx.moveTo(
-                e.x1 - e.uy * o,
-                e.y1 + e.ux * o
-            );
-
-            cx.lineTo(
-                e.x2 - e.uy * o,
-                e.y2 + e.ux * o
-            );
-
-            cx.strokeStyle = "#a9b4c6";
-            cx.lineWidth = 1.8;
-            cx.stroke();
-        });
-    });
-
+    // Nodes and stations.
     Object.values(N).forEach(n => {
         if (n.t == "j") {
-            const e = nextE(n);
-
-            cx.beginPath();
-            cx.moveTo(n.x, n.y);
-            cx.lineTo(n.x + e.ux * 80, n.y + e.uy * 80);
-
-            cx.strokeStyle = "rgba(74,163,255,.6)";
-            cx.lineWidth = 3;
-            cx.stroke();
-
-            n.sa += (n.sw - n.sa) * .2;
-
-            const i = Math.floor(n.sa),
-                f = n.sa - i,
-                a = E[n.outs[i]],
-                b = E[n.outs[Math.min(i + 1, n.outs.length - 1)]],
-                ux = a.ux + (b.ux - a.ux) * f,
-                uy = a.uy + (b.uy - a.uy) * f;
-
-            cx.beginPath();
-            cx.arc(n.x, n.y, 13, 0, 7);
-
-            cx.strokeStyle = "rgba(74,163,255," + (.6 + .3 * Math.sin(now / 300)) + ")";
-            cx.lineWidth = 2;
-            cx.stroke();
-
-            cx.beginPath();
-            cx.moveTo(n.x, n.y);
-            cx.lineTo(n.x + ux * 24, n.y + uy * 24);
-
-            cx.strokeStyle = "#fff";
-            cx.lineWidth = 3;
-            cx.stroke();
-
-            cx.fillStyle = "#9fb8e0";
-            cx.font = "10px sans-serif";
-            cx.fillText(n.id, n.x - 9, n.y - 19);
+            junction(n);
 
         } else if (n.t == "e") {
-            cx.fillStyle = "#8fa3c4";
-            cx.font = "bold 10px sans-serif";
-            cx.fillText("ENTRY " + n.id, n.x - 4, n.y - 18);
+            cx.fillStyle = "#9fb2ce";
+            cx.font = "bold 10px Orbitron, sans-serif";
+            cx.fillText("ENTRY " + n.id, n.x - 4, n.y - 19);
+
+            cx.fillStyle = "#4aa3ff";
+            cx.beginPath();
+            cx.arc(n.x, n.y, 5, 0, Math.PI * 2);
+            cx.fill();
+
+            cx.strokeStyle = "#c6e1ff";
+            cx.lineWidth = 1;
+            cx.stroke();
 
         } else if (n.t == "s") {
             station(n);
         }
     });
 
+    // Track closures, warnings and signals.
     es.forEach(e => {
-        const mx = (e.x1 + e.x2) / 2,
-            my = (e.y1 + e.y2) / 2;
+        const mx = (e.x1 + e.x2) / 2;
+        const my = (e.y1 + e.y2) / 2;
 
         if (e.closed) {
             path(e);
-
             cx.strokeStyle = "rgba(255,69,69,.85)";
             cx.lineWidth = 9;
             cx.setLineDash([8, 8]);
@@ -1330,112 +1617,92 @@ function draw() {
 
             cx.fillStyle = "#fff";
             cx.font = "bold 18px sans-serif";
-            cx.fillText("\u2715", mx - 6, my + 6);
+            cx.textAlign = "center";
+            cx.fillText("×", mx, my + 6);
+            cx.textAlign = "left";
         }
 
         if (S.cl.warn == e.id) {
             path(e);
-
-            cx.strokeStyle = "rgba(255,176,32," + (.4 + .4 * Math.sin(now / 120)) + ")";
+            cx.strokeStyle = "rgba(255,176,32," + (.35 + .5 * Math.sin(now * 8)) + ")";
             cx.lineWidth = 8;
             cx.setLineDash([6, 8]);
             cx.stroke();
             cx.setLineDash([]);
         }
 
-        if (e.sig) {
-            const s = sigS(e),
-                p = sp(e);
-
-            cx.strokeStyle = "#556";
-            cx.lineWidth = 2;
-            cx.beginPath();
-
-            cx.moveTo(
-                e.x2 - e.ux * 40,
-                e.y2 - e.uy * 40
-            );
-
-            cx.lineTo(p[0], p[1]);
-            cx.stroke();
-
-            cx.fillStyle = "#0b0f18";
-            rr(p[0] - 6, p[1] - 14, 12, 28, 3);
-            cx.fill();
-
-            cx.strokeStyle = "#3a4660";
-            cx.stroke();
-
-            [["R", "#ff4545"], ["Y", "#ffb020"], ["G", "#2fd06b"]].forEach(
-                ([k, c], i) => {
-                    const on = s == k || (s == "R" && k == "R");
-
-                    cx.fillStyle = on ? c : "#2a2f3a";
-                    cx.shadowColor = c;
-                    cx.shadowBlur = on ? 12 : 0;
-
-                    cx.beginPath();
-                    cx.arc(p[0], p[1] - 8 + i * 8, 3, 0, 7);
-                    cx.fill();
-
-                    cx.shadowBlur = 0;
-                }
-            );
-        }
+        if (e.sig) drawSignal(e);
     });
 
+    // Trains.
     T.forEach(t => {
-        const p = pos(t),
-            y = TY[t.ty],
-            c = DC[t.de];
+        const p = pos(t);
+        const type = TY[t.ty];
+        const c = DC[t.de];
 
-        trainT(t, c, y.c);
+        trainT(t, c, type.c);
 
-        cx.fillStyle = "#fff";
-        cx.font = "bold 9px sans-serif";
-        cx.fillText(DS[t.de] + " " + t.id, p[0] - 16, p[1] - 11);
+        // Train ID label.
+        cx.font = "bold 9px Rajdhani, sans-serif";
+        cx.textAlign = "center";
+        cx.fillStyle = "#ffffff";
+        cx.shadowColor = "#000";
+        cx.shadowBlur = 4;
+        cx.fillText(DS[t.de] + " " + t.id, p[0], p[1] - 16);
+        cx.shadowBlur = 0;
+        cx.textAlign = "left";
 
+        // Selection indicator.
         if (t == sel) {
-            cx.beginPath();
-            cx.arc(p[0], p[1], 20, 0, 7);
+            const pulse = .5 + .5 * Math.sin(now * 5);
 
-            cx.strokeStyle = "#fff";
+            cx.beginPath();
+            cx.arc(p[0], p[1], 22 + pulse * 2, 0, Math.PI * 2);
+            cx.strokeStyle = "rgba(255,255,255," + (.55 + pulse * .4) + ")";
             cx.lineWidth = 1.5;
             cx.setLineDash([4, 4]);
             cx.stroke();
             cx.setLineDash([]);
-        }
 
-        if (S.danger && t.v > 0) { }
+            cx.fillStyle = "#fff";
+            cx.font = "bold 9px sans-serif";
+            cx.fillText("SELECTED", p[0] - 24, p[1] + 30);
+        }
     });
 
+    // Collision warning overlay.
     if (S.danger) {
-        cx.fillStyle = "rgba(255,50,50," + (.05 + .05 * Math.sin(now / 90)) + ")";
+        cx.fillStyle = "rgba(255,50,50," + (.035 + .045 * Math.sin(now * 10)) + ")";
         cx.fillRect(0, 0, W, H);
     }
 
+    // Moving ambient light reflections.
     for (let i = 0; i < 3; i++) {
-        const x = ((now / 40 + i * 420) % 1400) - 200;
+        const x = ((now * 27 + i * 420) % 1400) - 200;
 
-        cx.fillStyle = "rgba(0,10,30,.14)";
-        cx.beginPath();
-        cx.ellipse(x, 120 + i * 170, 150, 50, .3, 0, 7);
-        cx.fill();
+        const glow = cx.createRadialGradient(x, 120 + i * 170, 5, x, 120 + i * 170, 150);
+        glow.addColorStop(0, "rgba(80,145,210,.045)");
+        glow.addColorStop(1, "rgba(80,145,210,0)");
+
+        cx.fillStyle = glow;
+        cx.fillRect(x - 150, 70 + i * 170, 300, 100);
     }
 
+    // Particles and delivery score text.
     P.forEach(p => {
         if (p.tx) {
             cx.globalAlpha = Math.min(1, p.l);
             cx.fillStyle = "#ffd24a";
-            cx.font = "bold 18px Orbitron,sans-serif";
+            cx.font = "bold 18px Orbitron, sans-serif";
+            cx.textAlign = "center";
             cx.fillText(p.tx, p.x, p.y);
+            cx.textAlign = "left";
 
         } else if (p.sm) {
             cx.globalAlpha = Math.max(0, p.l) * .3;
             cx.fillStyle = "#cfd6e2";
-
             cx.beginPath();
-            cx.arc(p.x, p.y, 3 + (1 - p.l) * 7, 0, 7);
+            cx.arc(p.x, p.y, 3 + (1 - p.l) * 7, 0, Math.PI * 2);
             cx.fill();
 
         } else {
@@ -1447,28 +1714,30 @@ function draw() {
 
     cx.globalAlpha = 1;
 
+    // Pause overlay.
     if (S.paused) {
-        cx.fillStyle = "#000a";
+        cx.fillStyle = "rgba(0,5,14,.72)";
         cx.fillRect(0, 0, W, H);
 
+        cx.textAlign = "center";
         cx.fillStyle = "#fff";
-        cx.font = "bold 48px sans-serif";
-        cx.fillText("PAUSED", 400, 290);
+        cx.font = "800 42px Orbitron, sans-serif";
+        cx.fillText("PAUSED", W / 2, H / 2 - 5);
+
+        cx.fillStyle = "#a9c2e5";
+        cx.font = "16px Rajdhani, sans-serif";
+        cx.fillText("Press SPACE or click RESUME to continue", W / 2, H / 2 + 28);
+        cx.textAlign = "left";
     }
 }
 
-const sp = e => [
-    e.x2 - e.ux * 40 - e.uy * 18,
-    e.y2 - e.uy * 40 + e.ux * 18
-];
-
-/* ---------- UI ---------- */
+/* ---------------- HUD ---------------- */
 
 const fmt = s =>
     Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 
-function ov(h) {
-    $("ov").innerHTML = h;
+function ov(html) {
+    $("ov").innerHTML = html;
     $("ov").className = "show";
 }
 
@@ -1477,8 +1746,10 @@ function hide() {
 }
 
 function hud() {
-    const s = S,
-        d = LV[s.l];
+    if (!S) return;
+
+    const s = S;
+    const d = LV[s.l];
 
     $("hl").textContent = "Level " + (s.l + 1) + ": " + d.name;
     $("hs").textContent = s.score;
@@ -1490,39 +1761,39 @@ function hud() {
     const pc = Math.round((s.dl + s.wr + s.cr * 2) / d.n * 100);
 
     $("obj").innerHTML =
-        "<div class=row><span>Deliver " + d.req + " of " + d.n + " trains</span><b class=" +
-        (s.dl >= d.req ? "ok" : "") + ">" + s.dl + "</b></div>" +
+        '<div class="row"><span>Deliver ' + d.req + ' of ' + d.n + ' trains</span><b class="' +
+        (s.dl >= d.req ? "ok" : "") + '">' + s.dl + '</b></div>' +
 
-        "<div class=row><span>Under " + d.maxC + " collisions</span><b>" + s.cr + "</b></div>" +
+        '<div class="row"><span>Under ' + d.maxC + ' collisions</span><b>' + s.cr + '</b></div>' +
 
-        "<div class=row><span>Delayed / best</span><b>" + s.late + " / " + best + "</b></div>" +
+        '<div class="row"><span>Delayed / best</span><b>' + s.late + ' / ' + best + '</b></div>' +
 
-        "<div class=bar><i style='width:" + Math.min(100, pc) + "%'></i></div>" +
+        '<div class="bar"><i style="width:' + Math.min(100, pc) + '%"></i></div>' +
 
-        "<small style='color:var(--mu)'>Level completion " + Math.min(100, pc) + "%</small>";
+        '<small style="color:var(--mu)">Level completion ' + Math.min(100, pc) + '%</small>';
 
     $("inc").innerHTML = s.sp.filter(q => !q.on).slice(0, 4).map(q =>
-        "<div class=row><span><i class=chip style='background:" + DC[q.de] + "'></i>" +
-        q.id + " " + TY[q.ty].n + "</span><span>" +
-        q.en + " \u2192 " + DN[q.de] + " (" +
-        Math.max(0, Math.ceil(q.t - s.el)) + "s)</span></div>"
-    ).join("") || "<div class=row>All trains dispatched</div>";
+        '<div class="row"><span><i class="chip" style="background:' + DC[q.de] + '"></i>' +
+        q.id + ' ' + TY[q.ty].n + '</span><span>' +
+        q.en + ' → ' + DN[q.de] + ' (' +
+        Math.max(0, Math.ceil(q.t - s.el)) + 's)</span></div>'
+    ).join("") || '<div class="row">All trains dispatched</div>';
 
     $("net").innerHTML =
-        "<div class=row><span>Active trains</span><b>" + T.length + "</b></div>" +
+        '<div class="row"><span>Active trains</span><b>' + T.length + '</b></div>' +
 
         Object.values(N).filter(n => n.t == "j").map(n =>
-            "<div class=row><span>Switch " + n.id + "</span><b>\u2192 " + nextE(n).b + "</b></div>"
+            '<div class="row"><span>Switch ' + n.id + '</span><b>→ ' + nextE(n).b + '</b></div>'
         ).join("") +
 
-        "<div class=row><span>Network</span><b class=" +
-        (s.danger ? "d" : s.estop ? "w" : "ok") + ">" +
+        '<div class="row"><span>Network</span><b class="' +
+        (s.danger ? "d" : s.estop ? "w" : "ok") + '">' +
         (s.danger ? "COLLISION RISK" : s.estop ? "E-STOP" : "Normal") +
-        "</b></div>";
+        '</b></div>';
 
     $("al").innerHTML = A.map(a =>
-        "<div class=" + ({ w: "w", d: "d", ok: "ok" }[a.k] || "") + ">" +
-        a.m + "</div>"
+        '<div class="' + ({ w: "w", d: "d", ok: "ok" }[a.k] || "") + '">' +
+        a.m + '</div>'
     ).join("");
 
     let h = "";
@@ -1534,25 +1805,23 @@ function hud() {
     }
 
     $("hint").style.display = hints ? "flex" : "none";
-
     $("hint").innerHTML =
-        "<b>TIP</b><span>" +
+        '<b>TIP</b><span>' +
         (h || "Keep every train moving and clear of conflicts.") +
-        "</span>";
+        '</span>';
 
     const t = sel && T.includes(sel) ? sel : null;
 
     if (!t) {
         $("ti").innerHTML =
-            "<span style='color:var(--mu)'>Click a train to inspect it. Click junctions to switch, signals to hold or release.</span>";
-
+            '<span style="color:var(--mu)">Click a train to inspect it. Click junctions to switch, signals to hold or release.</span>';
         return;
     }
 
-    let e = E[t.e],
-        dist = e.len - t.s,
-        n = N[e.b],
-        ok = 0;
+    const e = E[t.e];
+    let dist = e.len - t.s;
+    let n = N[e.b];
+    let ok = 0;
 
     for (let i = 0; i < 9 && n; i++) {
         if (n.t == "s") {
@@ -1561,7 +1830,6 @@ function hud() {
         }
 
         const x = nextE(n);
-
         if (!x) break;
 
         dist += x.len;
@@ -1569,23 +1837,26 @@ function hud() {
     }
 
     $("ti").innerHTML =
-        "<b><i class=chip style='background:" + DC[t.de] + "'></i>" +
-        t.id + " " + TY[t.ty].n + "</b> \u2192 " +
-        DN[t.de] + " &nbsp; " +
-        Math.round(t.v * 1.4) + " km/h &nbsp; " +
-        t.st + " &nbsp; ETA " +
+        '<b><i class="chip" style="background:' + DC[t.de] + '"></i>' +
+        t.id + ' ' + TY[t.ty].n + '</b> → ' +
+        DN[t.de] + ' &nbsp; ' +
+        Math.round(t.v * 1.4) + ' km/h &nbsp; ' +
+        t.st + ' &nbsp; ETA ' +
         Math.ceil(dist / Math.max(t.sp * .8, 20)) +
-        "s &nbsp; Route: <b class=" + (ok ? "ok" : "d") + ">" +
+        's &nbsp; Route: <b class="' + (ok ? "ok" : "d") + '">' +
         (ok ? "correct" : "wrong destination") +
-        "</b> &nbsp; Due " + fmt(Math.max(0, t.dl - S.el));
+        '</b> &nbsp; Due ' + fmt(Math.max(0, t.dl - S.el));
 }
 
+/* ---------------- RESIZE ---------------- */
+
 function rs() {
-    const bx = $("cv"),
-        d = window.devicePixelRatio || 1,
-        w = innerWidth > 800
-            ? Math.max(300, Math.min(bx.clientWidth, (bx.clientHeight - 2) * W / H))
-            : bx.clientWidth;
+    const bx = $("cv");
+    const d = window.devicePixelRatio || 1;
+
+    const w = innerWidth > 800
+        ? Math.max(300, Math.min(bx.clientWidth, (bx.clientHeight - 2) * W / H))
+        : bx.clientWidth;
 
     cv.style.width = w + "px";
     cv.style.height = w * H / W + "px";
@@ -1598,12 +1869,16 @@ function rs() {
 
 addEventListener("resize", rs);
 
-cv.addEventListener("pointerdown", ev => {
-    if (st != "play" || S.paused) return;
+/* ---------------- POINTER CONTROLS ---------------- */
 
-    const r = cv.getBoundingClientRect(),
-        x = (ev.clientX - r.left) * W / r.width,
-        y = (ev.clientY - r.top) * H / r.height;
+cv.addEventListener("pointerdown", ev => {
+    if (st != "play" || S.paused || S.over) return;
+
+    if (AC && AC.state === "suspended") AC.resume();
+
+    const r = cv.getBoundingClientRect();
+    const x = (ev.clientX - r.left) * W / r.width;
+    const y = (ev.clientY - r.top) * H / r.height;
 
     for (const n of Object.values(N)) {
         if (n.t == "j" && Math.hypot(n.x - x, n.y - y) < 24) {
@@ -1617,11 +1892,10 @@ cv.addEventListener("pointerdown", ev => {
 
             if (Math.hypot(p[0] - x, p[1] - y) < 18) {
                 e.hold = !e.hold;
-
                 SFX.sig();
 
                 note(
-                    "Signal " + e.id.replace(">", "\u2192") +
+                    "Signal " + e.id.replace(">", "→") +
                     (e.hold ? " set RED" : " released"),
                     "i"
                 );
@@ -1631,12 +1905,12 @@ cv.addEventListener("pointerdown", ev => {
         }
     }
 
-    let b = null,
-        bd = 26;
+    let b = null;
+    let bd = 26;
 
     for (const t of T) {
-        const p = pos(t),
-            d = Math.hypot(p[0] - x, p[1] - y);
+        const p = pos(t);
+        const d = Math.hypot(p[0] - x, p[1] - y);
 
         if (d < bd) {
             bd = d;
@@ -1647,84 +1921,112 @@ cv.addEventListener("pointerdown", ev => {
     sel = b;
 });
 
-/* ---------- screens and flow ---------- */
+cv.addEventListener("pointermove", ev => {
+    if (st != "play") return;
+
+    const r = cv.getBoundingClientRect();
+    const x = (ev.clientX - r.left) * W / r.width;
+    const y = (ev.clientY - r.top) * H / r.height;
+
+    cv.style.cursor =
+        Object.values(N).some(n =>
+            n.t == "j" && Math.hypot(n.x - x, n.y - y) < 24
+        ) ||
+
+        Object.values(E).some(e =>
+            e.sig && Math.hypot(sp(e)[0] - x, sp(e)[1] - y) < 18
+        ) ||
+
+        T.some(t => {
+            const p = pos(t);
+            return Math.hypot(p[0] - x, p[1] - y) < 26;
+        })
+            ? "pointer"
+            : "default";
+});
+
+/* ---------------- MENU SCREENS ---------------- */
 
 function menu() {
     st = "menu";
     build(0);
 
     ov(
-        "<div class=pn>" +
+        '<div class="pn">' +
         LOGO +
-        "<h1>TRAIN NETWORK</h1>" +
-        "<div class=sub>MASTER THE TRACKS. PREVENT THE CHAOS.</div>" +
-        "<button onclick='go(0)'>Play Game</button>" +
-        "<button onclick='lvls()'>Level Selection</button>" +
-        "<button onclick='how()'>How to Play</button>" +
-        "<button onclick='setg()'>Settings</button>" +
-        "<button onclick='tsnd()'>Sound: " + (snd ? "ON" : "OFF") + "</button>" +
-        "</div>"
+        '<h1>TRAIN NETWORK</h1>' +
+        '<div class="sub">MASTER THE TRACKS. PREVENT THE CHAOS.</div>' +
+        '<button onclick="go(0)">Play Game</button>' +
+        '<button onclick="lvls()">Level Selection</button>' +
+        '<button onclick="how()">How to Play</button>' +
+        '<button onclick="setg()">Settings</button>' +
+        '<button onclick="tsnd()">Sound: ' + (snd ? "ON" : "OFF") + '</button>' +
+        '</div>'
     );
+
+    $("bp").textContent = "Pause";
 }
 
 function lvls() {
     ov(
-        "<div class=pn><h2>SELECT LEVEL</h2>" +
+        '<div class="pn"><h2>SELECT LEVEL</h2>' +
 
         LV.map((d, i) =>
-            "<button onclick='go(" + i + ")'>Level " +
-            (i + 1) + ": " + d.name +
-            "<br><small>" + (i ? "Very Hard" : "Hard") +
-            " \u2022 " + d.n + " trains \u2022 " +
-            fmt(d.time) + "</small></button>"
+            '<button onclick="go(' + i + ')">Level ' +
+            (i + 1) + ': ' + d.name +
+            '<br><small>' + (i ? "Very Hard" : "Hard") +
+            ' • ' + d.n + ' trains • ' +
+            fmt(d.time) + '</small></button>'
         ).join("") +
 
-        "<button onclick='menu()'>Back</button></div>"
+        '<button onclick="menu()">Back</button></div>'
     );
 }
 
 function how() {
     ov(
-        "<div class=pn style='text-align:left'>" +
-        "<h2>HOW TO PLAY</h2>" +
+        '<div class="pn how-panel">' +
+        '<h2>HOW TO PLAY</h2>' +
 
-        "<p>\u2022 Click a <b>junction ring</b> to switch its route. Locked while a train is near.<br>" +
-        "\u2022 Click a <b>signal</b> to hold (red) or release trains. Yellow means conflict ahead; trains slow down.<br>" +
-        "\u2022 Train colour = destination: Northgate blue, Central orange, Harbour purple.<br>" +
-        "\u2022 Trains meeting at a merge collide. Sequence them with signals.<br>" +
-        "\u2022 Delivery +100, on time +50, efficient +25, delay \u221220, collision \u2212150.<br>" +
-        "\u2022 Level 2: tracks close after a 5-second amber warning. Re-route in time.<br>" +
-        "\u2022 Keys: Space pause, E emergency stop.</p>" +
+        '<p>• Click a <b>junction ring</b> to switch its route. Locked while a train is near.<br>' +
+        '• Click a <b>signal</b> to hold or release trains. Yellow means conflict ahead; trains slow down.<br>' +
+        '• Train colour = destination: Northgate blue, Central orange, Harbour purple.<br>' +
+        '• Trains meeting at a merge collide. Sequence them with signals.<br>' +
+        '• Delivery +100, on time +50, efficient +25, delay −20, collision −150.<br>' +
+        '• Level 2: tracks close after a 5-second amber warning. Re-route in time.<br>' +
+        '• Keys: Space pause, E emergency stop.</p>' +
 
-        "<button onclick='menu()'>Back</button></div>"
+        '<button onclick="menu()">Back</button></div>'
     );
 }
 
 function setg() {
     ov(
-        "<div class=pn><h2>SETTINGS</h2>" +
+        '<div class="pn"><h2>SETTINGS</h2>' +
 
-        "<p>Volume<br>" +
-        "<input type=range min=0 max=100 value=" + vol * 100 +
-        " oninput='vol=this.value/100' style='width:100%'></p>" +
+        '<p>Volume<br>' +
+        '<input type="range" min="0" max="100" value="' + vol * 100 +
+        '" oninput="vol=this.value/100" style="width:100%"></p>' +
 
-        "<button onclick='tsnd(1)'>Sound: " + (snd ? "ON" : "OFF") + "</button>" +
+        '<button onclick="tsnd(1)">Sound: ' + (snd ? "ON" : "OFF") + '</button>' +
 
-        "<button onclick='hints=!hints;setg()'>Tutorial hints: " +
-        (hints ? "ON" : "OFF") + "</button>" +
+        '<button onclick="hints=!hints;setg()">Tutorial hints: ' +
+        (hints ? "ON" : "OFF") + '</button>' +
 
-        "<button onclick='menu()'>Back</button></div>"
+        '<button onclick="menu()">Back</button></div>'
     );
 }
 
-function tsnd(f) {
+function tsnd(fromSettings) {
     snd = !snd;
 
     $("bs").textContent = "Sound " + (snd ? "ON" : "OFF");
 
-    if (f) setg();
+    if (fromSettings) setg();
     else menu();
 }
+
+/* ---------------- GAME FLOW ---------------- */
 
 function go(l) {
     build(l);
@@ -1734,15 +2036,17 @@ function go(l) {
     $("bp").textContent = "Pause";
     $("bv").textContent = "Speed 1x";
 
+    if (AC && AC.state === "suspended") AC.resume();
+
     beep(440, .1);
+    hud();
 }
 
 $("bp").onclick = pz;
 
 function pz() {
-    if (st == "play") {
+    if (st == "play" && !S.over) {
         S.paused = !S.paused;
-
         $("bp").textContent = S.paused ? "Resume" : "Pause";
     }
 }
@@ -1755,7 +2059,7 @@ $("bs").onclick = () => {
 $("be").onclick = es_;
 
 function es_() {
-    if (st == "play") {
+    if (st == "play" && !S.over) {
         S.estop = !S.estop;
 
         note(
@@ -1768,10 +2072,9 @@ function es_() {
 }
 
 $("bv").onclick = () => {
-    if (st != "play") return;
+    if (st != "play" || S.over) return;
 
     S.gs = S.gs == 1 ? 1.5 : S.gs == 1.5 ? 2 : S.gs == 2 ? .5 : 1;
-
     $("bv").textContent = "Speed " + S.gs + "x";
 };
 
@@ -1781,14 +2084,16 @@ $("br").onclick = () => {
 
 $("bm").onclick = menu;
 
-addEventListener("keydown", e => {
-    if (e.code == "Space") {
-        e.preventDefault();
+addEventListener("keydown", ev => {
+    if (ev.code == "Space") {
+        ev.preventDefault();
         pz();
     }
 
-    if (e.key == "e" || e.key == "E") es_();
+    if (ev.key == "e" || ev.key == "E") es_();
 });
+
+/* ---------------- MAIN LOOP ---------------- */
 
 let last = 0;
 
@@ -1796,12 +2101,13 @@ function loop(ts) {
     requestAnimationFrame(loop);
 
     const dt = Math.min(.05, (ts - last) / 1000 || 0);
-
     last = ts;
 
+    visualTime += dt;
+
     if (st == "play" && !S.paused && !S.over) {
-        const d = dt * S.gs,
-            n = Math.ceil(d / .02);
+        const d = dt * S.gs;
+        const n = Math.ceil(d / .02);
 
         for (let i = 0; i < n && !S.over; i++) {
             upd(d / n);
@@ -1822,33 +2128,30 @@ function loop(ts) {
 
     if ((hudT -= dt) < 0) {
         hudT = .15;
-        hud();
+
+        if (st == "play") hud();
     }
 }
 
-cv.addEventListener("pointermove", ev => {
-    if (st != "play") return;
+/* ---------------- MENU TRAIN PREVIEW ---------------- */
 
-    const r = cv.getBoundingClientRect(),
-        x = (ev.clientX - r.left) * W / r.width,
-        y = (ev.clientY - r.top) * H / r.height;
+function mt(x, y, col, cars, ty) {
+    for (let i = cars; i >= 0; i--) {
+        car(
+            x - 15 - 30 * i,
+            y,
+            0,
+            col,
+            !i,
+            ty,
+            i,
+            i == cars,
+            visualTime
+        );
+    }
+}
 
-    cv.style.cursor =
-        Object.values(N).some(n =>
-            n.t == "j" && Math.hypot(n.x - x, n.y - y) < 24
-        ) ||
-
-        Object.values(E).some(e =>
-            e.sig && Math.hypot(sp(e)[0] - x, sp(e)[1] - y) < 18
-        ) ||
-
-        T.some(t => {
-            const p = pos(t);
-            return Math.hypot(p[0] - x, p[1] - y) < 26;
-        })
-            ? "pointer"
-            : "default";
-});
+/* ---------------- STARTUP ---------------- */
 
 $("lg").innerHTML = LOGO;
 
