@@ -1,1765 +1,1860 @@
-"use strict";
 
-/* =========================================================
-   G0084: TRAIN NETWORK — MASTER EDITION
-   HTML5 Canvas / Vanilla JavaScript
-========================================================= */
+const $ = i => document.getElementById(i),
+    cv = $("c"),
+    cx = cv.getContext("2d"),
+    W = 1000,
+    H = 560;
 
-const canvas = document.getElementById("gameCanvas");
-const ctx = canvas.getContext("2d");
+const DC = ["#4aa3ff", "#ffb020", "#b07cff"],
+    DN = ["Northgate", "Central", "Harbour"],
+    DS = ["\u25B2", "\u25CF", "\u25A0"],
+    TY = {
+        X: { n: "Express", sp: 115, c: 3 },
+        L: { n: "Local", sp: 85, c: 2 },
+        F: { n: "Freight", sp: 58, c: 3 }
+    };
 
-const W = canvas.width;
-const H = canvas.height;
+let N, E, T, P, S, A = [], sel = null, snd = true, vol = .8,
+    hints = true, best = 0, menuT = 0, st = "menu", sc = 1,
+    hudT = 0, rumT = 0, alT = 0;
 
-const CONFIG = {
-    trainLength: 58,
-    trainWidth: 22,
-    safeGap: 64,
-    collisionGap: 24,
-    level1Time: 300,
-    level2Time: 360,
-    level1Target: 3,
-    level2Target: 5,
-    level1MaxTrains: 2,
-    level2MaxTrains: 6,
-    level1Spawn: 24,
-    level2Spawn: 12,
-    geometryInterval: 18,
-    maxParticles: 260
-};
+try {
+    best = +localStorage.getItem("tn_best") || 0;
+} catch (e) { }
 
-const SIGNALS = ["GREEN", "YELLOW", "RED"];
-
-const TRAIN_TYPES = [
-    { name: "EXPRESS", color: "#e34e55", speed: 105, accent: "#ffc6c9" },
-    { name: "PASSENGER", color: "#3e9ce9", speed: 82, accent: "#c9eaff" },
-    { name: "CARGO", color: "#e8b344", speed: 66, accent: "#fff0b8" },
-    { name: "METRO", color: "#a57ae8", speed: 94, accent: "#e5d5ff" }
+const ND = [
+    ["E1", 40, 110, "e"],
+    ["E2", 40, 450, "e"],
+    ["E3", 40, 280, "e"],
+    ["J1", 240, 110, "j"],
+    ["J2", 240, 450, "j"],
+    ["M", 420, 280, "m"],
+    ["A", 420, 110, "p"],
+    ["C", 420, 450, "p"],
+    ["J3", 580, 280, "j"],
+    ["T0", 760, 110, "m"],
+    ["T2", 760, 450, "m"],
+    ["S0", 960, 110, "s", 0],
+    ["S1", 960, 280, "s", 1],
+    ["S2", 960, 450, "s", 2]
 ];
 
-const LEVELS = {
-    1: {
-        name: "Beginner Railway Room",
-        target: CONFIG.level1Target,
-        time: CONFIG.level1Time,
-        starts: ["WEST", "LOWER_WEST", "NORTH", "SOUTH"],
-        nodes: {
-            WEST:       { x: 100, y: 220, name: "WEST STATION", station: true },
-            J1:         { x: 600, y: 220, name: "JUNCTION J1", junction: true },
-            EAST:       { x: 1100, y: 220, name: "EAST STATION", station: true },
-            NORTH:      { x: 600, y: 90, name: "NORTH STATION", station: true },
-            LOWER_WEST: { x: 100, y: 450, name: "CARGO DEPOT", station: true },
-            J2:         { x: 600, y: 450, name: "JUNCTION J2", junction: true },
-            LOWER_EAST: { x: 1100, y: 450, name: "HARBOR STATION", station: true },
-            SOUTH:      { x: 600, y: 570, name: "SOUTH STATION", station: true }
-        },
-        edges: [
-            ["WEST", "J1"], ["J1", "EAST"], ["NORTH", "J1"],
-            ["LOWER_WEST", "J2"], ["J2", "LOWER_EAST"],
-            ["J2", "SOUTH"], ["J1", "J2"]
-        ],
-        junctions: ["J1", "J2"]
+const ED = [
+    "E1>J1",
+    "J1>A",
+    "J1>M",
+    "A>T0",
+    "E2>J2",
+    "J2>C",
+    "J2>M",
+    "C>T2",
+    "M>J3",
+    "J3>T0",
+    "J3>S1",
+    "J3>T2",
+    "T0>S0",
+    "T2>S2"
+];
+
+const LV = [
+    {
+        name: "Railway Operations",
+        time: 150,
+        n: 8,
+        gap: 13,
+        req: 7,
+        maxC: 3,
+        ents: ["E1", "E2"],
+        extra: [],
+        shift: 0,
+        dl: 32,
+        hn: [
+            [0, "Click a junction ring (J1, J2, J3) to throw its switch. The bright line shows the active route."],
+            [9, "Match train colour to station: Northgate blue, Central orange, Harbour purple."],
+            [20, "Click a signal to hold (red) or release (green) trains. Yellow warns of a conflict ahead."],
+            [40, "Two trains meeting at a merge will collide. Hold one at its signal until the other clears."]
+        ]
+    },
+    {
+        name: "Network Under Pressure",
+        time: 185,
+        n: 13,
+        gap: 9,
+        req: 11,
+        maxC: 2,
+        ents: ["E1", "E2", "E3"],
+        extra: ["E3>M"],
+        shift: 1,
+        dl: 22,
+        hn: [
+            [0, "Three entries now feed one merge at M. Sequence them with signals."],
+            [10, "Amber dashes warn a track will close. Re-route before it shuts."],
+            [30, "Closed tracks hold trains at the junction: switch to an open route."]
+        ]
+    }
+];
+
+const LOGOSRC = "logo.png";
+
+const LOGO = '<img class="mk" alt="Train Network" src="' + LOGOSRC + '">';
+
+/* ---------- audio ---------- */
+
+let AC;
+
+function beep(f, d, ty, v, f2, dl) {
+    if (!snd) return;
+
+    try {
+        AC = AC || new AudioContext();
+
+        const t = AC.currentTime + (dl || 0),
+            o = AC.createOscillator(),
+            g = AC.createGain();
+
+        o.type = ty || "sine";
+        o.frequency.setValueAtTime(f, t);
+
+        if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+
+        g.gain.setValueAtTime((v || .08) * vol, t);
+        g.gain.exponentialRampToValueAtTime(.001, t + d);
+
+        o.connect(g);
+        g.connect(AC.destination);
+
+        o.start(t);
+        o.stop(t + d);
+    } catch (e) { }
+}
+
+const SFX = {
+    sw: () => beep(240, .09, "square", .06),
+    sig: () => beep(660, .07, "triangle"),
+
+    horn: () => {
+        beep(180, .4, "sawtooth", .05);
+        beep(226, .4, "sawtooth", .05);
     },
 
-    2: {
-        name: "Advanced Railway Room",
-        target: CONFIG.level2Target,
-        time: CONFIG.level2Time,
-        starts: ["WEST", "SOUTH_WEST", "NORTH_WEST", "SOUTH"],
-        nodes: {
-            WEST:       { x: 70, y: 180, name: "WEST TERMINAL", station: true },
-            J1:         { x: 340, y: 180, name: "JUNCTION J1", junction: true },
-            EAST:       { x: 1120, y: 180, name: "EAST TERMINAL", station: true },
-            NORTH_WEST: { x: 340, y: 65, name: "NORTH WEST", station: true },
-            J2:         { x: 700, y: 180, name: "JUNCTION J2", junction: true },
-            NORTH_EAST: { x: 700, y: 65, name: "NORTH EAST", station: true },
-            SOUTH_WEST: { x: 70, y: 480, name: "SOUTH WEST DEPOT", station: true },
-            J3:         { x: 340, y: 480, name: "JUNCTION J3", junction: true },
-            J4:         { x: 850, y: 480, name: "JUNCTION J4", junction: true },
-            SOUTH_EAST: { x: 1120, y: 480, name: "SOUTH EAST HARBOR", station: true },
-            CENTRAL:    { x: 700, y: 330, name: "CENTRAL STATION", station: true },
-            SOUTH:      { x: 700, y: 590, name: "SOUTH STATION", station: true }
-        },
-        edges: [
-            ["WEST", "J1"], ["J1", "EAST"], ["NORTH_WEST", "J1"],
-            ["J1", "J3"], ["J1", "J2"], ["J2", "EAST"],
-            ["NORTH_EAST", "J2"], ["J2", "CENTRAL"],
-            ["SOUTH_WEST", "J3"], ["J3", "J4"],
-            ["J4", "SOUTH_EAST"], ["J4", "SOUTH"],
-            ["CENTRAL", "J4"], ["J3", "SOUTH"]
-        ],
-        junctions: ["J1", "J2", "J3", "J4"]
-    }
+    ok: () => {
+        beep(523, .12);
+        beep(784, .2, "sine", .08, 0, .12);
+    },
+
+    alarm: () => beep(880, .15, "square", .04),
+    crash: () => beep(140, .6, "sawtooth", .12, 30),
+    no: () => beep(150, .2, "square", .06),
+
+    win: () => [523, 659, 784, 1047].forEach(
+        (f, i) => beep(f, .25, "sine", .09, 0, i * .14)
+    ),
+
+    lose: () => [392, 330, 262, 196].forEach(
+        (f, i) => beep(f, .3, "sawtooth", .06, 0, i * .2)
+    )
 };
 
-let game;
-let nodes = {};
-let edges = [];
-let junctions = {};
-let trains = [];
-let particles = [];
-let levelOneUnlocked = false;
-let nextTrainId = 1;
+/* ---------- level build ---------- */
 
-let animationId = null;
-let loopStarted = false;
-let lastFrameTime = 0;
-let signalPulse = 0;
-let geometryPulse = 0;
+function build(l) {
+    const d = LV[l];
 
-let audioContext = null;
-let masterGain = null;
-let audioMuted = false;
-let audioVolume = 0.35;
+    N = {};
+    E = {};
+    T = [];
+    P = [];
+    A = [];
+    sel = null;
 
-/* =========================================================
-   DOM HELPERS
-========================================================= */
+    ND.forEach(a => N[a[0]] = {
+        id: a[0],
+        x: a[1],
+        y: a[2],
+        t: a[3],
+        d: a[4],
+        outs: [],
+        sw: 0,
+        sa: 0
+    });
 
-function el(id) {
-    return document.getElementById(id);
-}
+    ED.concat(d.extra).forEach(k => {
+        const [a, b] = k.split(">"),
+            p = N[a],
+            q = N[b],
+            dx = q.x - p.x,
+            dy = q.y - p.y,
+            len = Math.hypot(dx, dy);
 
-function setText(id, value) {
-    const element = el(id);
-    if (element) element.textContent = value;
-}
-
-function formatTime(seconds) {
-    const safe = Math.max(0, Math.ceil(seconds));
-    const minutes = Math.floor(safe / 60);
-    const remaining = safe % 60;
-    return `${String(minutes).padStart(2, "0")}:${String(remaining).padStart(2, "0")}`;
-}
-
-function terminal() {
-    return game && (game.state === "victory" || game.state === "failure");
-}
-
-function currentLevel() {
-    return LEVELS[game.level];
-}
-
-function totalScore() {
-    return game.scores.level1 + game.scores.level2;
-}
-
-/* =========================================================
-   AUDIO
-========================================================= */
-
-function initAudio() {
-    if (audioContext) {
-        if (audioContext.state === "suspended") audioContext.resume();
-        return true;
-    }
-
-    const AudioClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioClass) {
-        setText("audioStatus", "Audio unavailable in this browser");
-        return false;
-    }
-
-    audioContext = new AudioClass();
-    masterGain = audioContext.createGain();
-    masterGain.gain.value = audioMuted ? 0 : audioVolume;
-    masterGain.connect(audioContext.destination);
-
-    setText("audioStatus", audioMuted ? "Audio muted" : "Sound effects enabled");
-    return true;
-}
-
-function tone(freq, duration = 0.12, type = "sine", peak = 0.1, endFreq = null) {
-    if (audioMuted || !initAudio()) return;
-
-    const now = audioContext.currentTime;
-    const osc = audioContext.createOscillator();
-    const gain = audioContext.createGain();
-
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
-
-    if (endFreq) {
-        osc.frequency.exponentialRampToValueAtTime(Math.max(1, endFreq), now + duration);
-    }
-
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(peak, now + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-
-    osc.connect(gain);
-    gain.connect(masterGain);
-    osc.start(now);
-    osc.stop(now + duration + 0.03);
-}
-
-function sound(kind) {
-    if (audioMuted) return;
-
-    if (kind === "signal") {
-        tone(620, 0.08, "square", 0.055);
-        tone(820, 0.10, "sine", 0.05);
-    } else if (kind === "delivery") {
-        tone(523, 0.14, "sine", 0.1);
-        window.setTimeout(() => tone(659, 0.14, "sine", 0.1), 130);
-        window.setTimeout(() => tone(784, 0.18, "sine", 0.1), 260);
-    } else if (kind === "warning") {
-        tone(880, 0.13, "square", 0.07);
-    } else if (kind === "collision") {
-        tone(180, 0.4, "sawtooth", 0.14, 65);
-    } else if (kind === "victory") {
-        tone(523, 0.16, "triangle", 0.11);
-        window.setTimeout(() => tone(659, 0.16, "triangle", 0.11), 150);
-        window.setTimeout(() => tone(784, 0.24, "triangle", 0.12), 300);
-    } else if (kind === "failure") {
-        tone(330, 0.25, "triangle", 0.11, 180);
-        window.setTimeout(() => tone(220, 0.3, "triangle", 0.1, 100), 200);
-    }
-}
-
-function updateAudioUI() {
-    const button = el("muteButton");
-    if (!button) return;
-
-    button.textContent = audioMuted ? "Unmute Audio" : "Mute Audio";
-    button.classList.toggle("muted", audioMuted);
-    button.setAttribute("aria-pressed", String(audioMuted));
-
-    if (masterGain && audioContext) {
-        masterGain.gain.setTargetAtTime(
-            audioMuted ? 0 : audioVolume,
-            audioContext.currentTime,
-            0.04
-        );
-    }
-
-    setText("audioStatus", audioMuted ? "Audio muted" : "Sound effects enabled");
-}
-
-/* =========================================================
-   NETWORK AND ROUTING
-========================================================= */
-
-function createNetwork(level) {
-    const config = LEVELS[level];
-    nodes = config.nodes;
-    edges = config.edges.map(edge => [...edge]);
-
-    junctions = {};
-
-    config.junctions.forEach(id => {
-        junctions[id] = {
-            id,
-            signal: "GREEN",
-            route: "HORIZONTAL",
-            occupiedBy: null,
-            reservedBy: null,
-            pendingRed: false
+        E[k] = {
+            id: k,
+            a,
+            b,
+            x1: p.x,
+            y1: p.y,
+            x2: q.x,
+            y2: q.y,
+            len,
+            ux: dx / len,
+            uy: dy / len,
+            ang: Math.atan2(dy, dx),
+            sig: q.t == "m",
+            hold: 0,
+            closed: 0
         };
+
+        p.outs.push(k);
     });
 
-    game.geometryTimer = CONFIG.geometryInterval;
-    game.alternateGeometry = false;
-    updateGeometry();
-}
+    const sp = [];
 
-function updateGeometry() {
-    if (game.level !== 2) {
-        setText("geometryInfo", "Standard railway layout");
-        return;
+    for (let i = 0; i < d.n; i++) {
+        sp.push({
+            t: 2 + i * d.gap,
+            en: d.ents[(i + (i >> 1)) % d.ents.length],
+            de: (i * 5 + l * 2 + (i >> 2)) % 3,
+            ty: ["L", "X", "F"][(i * 2 + l) % 3],
+            id: "T" + (101 + i)
+        });
     }
 
-    // A safe, optional bypass is added/removed for future routes.
-    const bypass = ["J2", "SOUTH"];
-
-    edges = edges.filter(edge =>
-        !(edge[0] === bypass[0] && edge[1] === bypass[1]) &&
-        !(edge[1] === bypass[0] && edge[0] === bypass[1])
-    );
-
-    if (game.alternateGeometry) {
-        edges.push(bypass);
-        setText("geometryInfo", "ALTERNATE TRACK: SOUTH BYPASS ACTIVE");
-    } else {
-        setText("geometryInfo", "STANDARD TRACK CONFIGURATION");
-    }
+    S = {
+        l,
+        sp,
+        time: d.time,
+        el: 0,
+        score: 0,
+        dl: 0,
+        late: 0,
+        cr: 0,
+        wr: 0,
+        over: 0,
+        estop: 0,
+        gs: 1,
+        paused: 0,
+        cl: {
+            next: 16,
+            warn: null,
+            cur: null,
+            end: 0
+        },
+        danger: 0
+    };
 }
 
-function edgeExists(a, b) {
-    return edges.some(edge =>
-        (edge[0] === a && edge[1] === b) ||
-        (edge[0] === b && edge[1] === a)
-    );
-}
+const nextE = n => n.outs.length ? E[n.outs[n.sw]] : null;
 
-function neighbors(id) {
-    const result = [];
+const pos = t => {
+    const e = E[t.e];
 
-    edges.forEach(([a, b]) => {
-        if (a === id) result.push(b);
-        if (b === id) result.push(a);
-    });
+    return [
+        e.x1 + e.ux * t.s,
+        e.y1 + e.uy * t.s,
+        e.ang
+    ];
+};
 
-    return result;
-}
+function sigS(e) {
+    const nx = nextE(N[e.b]);
 
-function findPath(start, destination) {
-    if (!nodes[start] || !nodes[destination]) return null;
+    if (nx && nx.closed) return "R";
+    if (!e.sig) return null;
+    if (e.hold) return "R";
 
-    const queue = [[start]];
-    const visited = new Set([start]);
+    if (nx) {
+        for (const o of T) {
+            if (o.e !== e.id) {
+                const oe = E[o.e];
 
-    while (queue.length) {
-        const path = queue.shift();
-        const current = path[path.length - 1];
-
-        if (current === destination) return path;
-
-        for (const next of neighbors(current)) {
-            if (!visited.has(next)) {
-                visited.add(next);
-                queue.push([...path, next]);
+                if (oe.b === e.b && oe.len - o.s < 130) return "Y";
+                if (o.e === nx.id && o.s < 90) return "Y";
             }
         }
     }
 
-    return null;
+    return "G";
 }
 
-function segmentDirection(a, b) {
-    const A = nodes[a];
-    const B = nodes[b];
-
-    if (Math.abs(A.y - B.y) < 2) return "HORIZONTAL";
-    if (Math.abs(A.x - B.x) < 2) return "VERTICAL";
-    return "DIAGONAL";
-}
-
-function routeAllows(junctionId, fromNode) {
-    const junction = junctions[junctionId];
-    if (!junction) return true;
-
-    const direction = segmentDirection(fromNode, junctionId);
-
-    return direction === "DIAGONAL" || junction.route === direction;
-}
-
-/* =========================================================
-   GAME STATE AND LEVEL START
-========================================================= */
-
-function newGameState(level) {
-    const settings = LEVELS[level];
-
-    return {
-        level,
-        elapsed: 0,
-        countdown: settings.time,
-        spawnTimer: 0,
-        delivered: 0,
-        delayedCount: 0,
-        collisions: 0,
-        score: 0,
-        breakdown: {
-            delivery: 0,
-            onTime: 0,
-            penalty: 0,
-            safeBonus: 0
-        },
-        safeBonusAwarded: false,
-        selectedTrainId: null,
-        paused: false,
-        state: "playing",
-        message: "Select a train and assign a destination.",
-        geometryTimer: CONFIG.geometryInterval,
-        alternateGeometry: false,
-        lastWarning: ""
-    };
-}
-
-function startLevel(level) {
-    if (level === 2 && !levelOneUnlocked) return;
-
-    stopLoop();
-
-    game = newGameState(level);
-    game.score = game.scores?.[level] || 0;
-
-    createNetwork(level);
-    trains = [];
-    particles = [];
-    nextTrainId = 1;
-
-    const starts = currentLevel().starts;
-    const initialCount = level === 1 ? 2 : 4;
-
-    for (let i = 0; i < initialCount; i++) {
-        createTrain(starts[i % starts.length], i % TRAIN_TYPES.length);
-    }
-
-    document.body.classList.toggle("level-two", level === 2);
-    document.body.classList.remove("game-paused");
-
-    el("resultOverlay").classList.add("hidden");
-    el("resultOverlay").classList.remove("result-victory", "result-failure");
-
-    setText("levelBadge", `LEVEL ${level}`);
-    setText("objectiveTitle", `Level ${level} Objective`);
-    setText("objectiveText", `Deliver ${currentLevel().target} trains safely.`);
-    setText("routeInstruction", "Select a train and choose its destination.");
-    setText("pauseButton", "Ⅱ Pause");
-
-    game.scores = game.scores || { level1: 0, level2: 0 };
-    game.scores[`level${level}`] = game.score;
-
-    setText("level1State", level === 1 ? "IN PROGRESS" : "COMPLETED");
-    setText("level2State", levelOneUnlocked ? "UNLOCKED" : "LOCKED");
-
-    updateHUD();
-    draw();
-    startLoop();
-}
-
-/* =========================================================
-   TRAIN CREATION AND DESTINATION ASSIGNMENT
-========================================================= */
-
-function createTrain(start, typeIndex = 0) {
-    const type = TRAIN_TYPES[typeIndex % TRAIN_TYPES.length];
-    const point = nodes[start];
-
-    const train = {
-        id: nextTrainId++,
-        type: type.name,
-        color: type.color,
-        accent: type.accent,
-        speed: type.speed,
-        x: point.x,
-        y: point.y,
-        angle: 0,
-        start,
-        destination: null,
-        path: [],
-        pathIndex: 0,
-        progress: 0,
-        moving: false,
-        waiting: true,
-        delivered: false,
-        collision: false,
-        delay: 0,
-        schedule: 0,
-        delayedCounted: false,
-        reservedJunction: null,
-        smokeTimer: 0
-    };
-
-    trains.push(train);
-    return train;
-}
-
-function activeTrains() {
-    return trains.filter(train => !train.delivered && !train.collision);
-}
-
-function assignDestination(train, destination) {
-    if (!train || !train.waiting || train.moving || train.delivered) {
-        game.message = "Choose a train waiting at a station.";
-        updateHUD();
-        return;
-    }
-
-    if (!nodes[destination] || !nodes[destination].station) return;
-
-    if (destination === train.start) {
-        game.message = "Choose a different destination station.";
-        updateHUD();
-        return;
-    }
-
-    const path = findPath(train.start, destination);
-
-    if (!path || path.length < 2) {
-        game.message = "No route is currently available to that station.";
-        updateHUD();
-        return;
-    }
-
-    train.destination = destination;
-    train.path = path;
-    train.pathIndex = 0;
-    train.progress = 0;
-    train.waiting = false;
-    train.moving = true;
-
-    const distance = pathDistance(path);
-    train.schedule = game.elapsed + distance / train.speed + 12;
-
-    game.message = `Train ${train.id}: ${nodes[train.start].name} → ${nodes[destination].name}`;
-    setText("routeInstruction", game.message);
-
-    updateHUD();
-    sound("signal");
-}
-
-function pathDistance(path) {
-    let total = 0;
-
-    for (let i = 0; i < path.length - 1; i++) {
-        const a = nodes[path[i]];
-        const b = nodes[path[i + 1]];
-        total += Math.hypot(b.x - a.x, b.y - a.y);
-    }
-
-    return total;
-}
-
-/* =========================================================
-   SIGNALS AND JUNCTIONS
-========================================================= */
-
-function cycleSignal(id) {
-    if (game.paused || terminal()) return;
-
-    const junction = junctions[id];
-    if (!junction) return;
-
-    const index = SIGNALS.indexOf(junction.signal);
-    const next = SIGNALS[(index + 1) % SIGNALS.length];
-
-    if (next === "RED" && junction.occupiedBy !== null) {
-        junction.pendingRed = true;
-        game.message = `${id}: Red signal will activate after the train clears.`;
-    } else {
-        junction.signal = next;
-        junction.pendingRed = false;
-        game.message = `${id} signal changed to ${next}.`;
-    }
-
-    sound("signal");
-
-    const button = document.querySelector(`[data-signal="${id}"]`);
-    if (button) {
-        button.classList.remove("signal-flash");
-        void button.offsetWidth;
-        button.classList.add("signal-flash");
-    }
-
-    updateHUD();
-}
-
-function changeRoute(id) {
-    if (game.paused || terminal()) return;
-
-    const junction = junctions[id];
-    if (!junction) return;
-
-    if (junction.occupiedBy !== null || junction.reservedBy !== null) {
-        game.message = `${id} is occupied. Wait for the train to clear it.`;
-        updateHUD();
-        return;
-    }
-
-    junction.route = junction.route === "HORIZONTAL" ? "VERTICAL" : "HORIZONTAL";
-    game.message = `${id} route switched to ${junction.route}.`;
-    sound("signal");
-    updateHUD();
-}
-
-function reserveJunction(train, id) {
-    const junction = junctions[id];
-    if (!junction) return;
-
-    junction.reservedBy = train.id;
-    junction.occupiedBy = train.id;
-    train.reservedJunction = id;
-}
-
-function releaseJunction(train) {
-    if (!train.reservedJunction) return;
-
-    const junction = junctions[train.reservedJunction];
-
-    if (junction && junction.occupiedBy === train.id) {
-        junction.occupiedBy = null;
-        junction.reservedBy = null;
-
-        if (junction.pendingRed) {
-            junction.signal = "RED";
-            junction.pendingRed = false;
-        }
-    }
-
-    train.reservedJunction = null;
-}
-
-/* =========================================================
-   TRAIN MOVEMENT AND SAFETY
-========================================================= */
-
-function sameTrackAhead(train, x, y) {
-    return trains.some(other => {
-        if (other.id === train.id || other.delivered || other.collision || !other.moving) {
-            return false;
-        }
-
-        const distance = Math.hypot(other.x - x, other.y - y);
-        if (distance > CONFIG.safeGap) return false;
-
-        // Conservative spacing check around the proposed position.
-        return distance < CONFIG.safeGap;
+function note(m, k) {
+    A.unshift({
+        m,
+        k: k || "i"
     });
+
+    A.length = Math.min(A.length, 5);
 }
 
-function canEnter(train, fromId, toId) {
-    const junction = junctions[toId];
-    if (!junction) return true;
+function shift() {
+    const s = S,
+        c = s.cl;
 
-    if (junction.signal === "RED") return false;
+    if (!LV[s.l].shift) return;
 
-    if (junction.occupiedBy !== null && junction.occupiedBy !== train.id) {
-        return false;
+    const L = [
+        "J3>T0",
+        "J3>T2",
+        "J1>A",
+        "J2>C",
+        "J3>S1"
+    ];
+
+    if (!c.cur && !c.warn && s.el >= c.next - 5) {
+        c.warn = L[Math.floor(s.el / 7) % L.length];
+
+        note("Track " + c.warn.replace(">", " to ") + " closes in 5s", "w");
+        SFX.alarm();
     }
 
-    if (junction.reservedBy !== null && junction.reservedBy !== train.id) {
-        return false;
+    if (c.warn && s.el >= c.next) {
+        c.cur = c.warn;
+        E[c.cur].closed = 1;
+        c.warn = null;
+        c.end = s.el + 9;
+
+        note("Track " + c.cur.replace(">", " to ") + " CLOSED", "d");
+        SFX.crash();
     }
 
-    return routeAllows(toId, fromId);
+    if (c.cur && s.el >= c.end) {
+        E[c.cur].closed = 0;
+
+        note("Track " + c.cur.replace(">", " to ") + " reopened", "ok");
+
+        c.cur = null;
+        c.next = s.el + 12;
+    }
 }
 
-function updateTrain(train, dt) {
-    if (!train.moving || train.delivered || train.collision) return;
+/* ---------- simulation ---------- */
 
-    if (train.pathIndex >= train.path.length - 1) {
-        deliverTrain(train);
-        return;
+function upd(dt) {
+    const s = S,
+        d = LV[s.l];
+
+    s.el += dt;
+    s.time -= dt;
+
+    for (const q of s.sp) {
+        if (!q.on && s.el >= q.t) {
+            const ek = N[q.en].outs[0];
+
+            if (!T.some(t => t.e == ek && t.s < 70)) {
+                q.on = 1;
+
+                T.push({
+                    id: q.id,
+                    ty: q.ty,
+                    de: q.de,
+                    e: ek,
+                    pe: [],
+                    s: 0,
+                    v: 0,
+                    sp: TY[q.ty].sp,
+                    wait: 0,
+                    late: 0,
+                    dl: s.el + 840 / TY[q.ty].sp + d.dl,
+                    st: "Entering"
+                });
+
+                SFX.horn();
+            }
+        }
     }
 
-    const fromId = train.path[train.pathIndex];
-    const toId = train.path[train.pathIndex + 1];
-    const from = nodes[fromId];
-    const to = nodes[toId];
+    shift();
 
-    if (!edgeExists(fromId, toId)) {
-        train.moving = false;
-        game.message = `Train ${train.id} stopped: its track route changed.`;
-        return;
+    for (const t of T) {
+        const e = E[t.e],
+            nx = nextE(N[e.b]);
+
+        let tg = t.sp,
+            sg = sigS(e);
+
+        t.st = "Moving";
+
+        if (sg == "R") {
+            const g = e.len - 28 - t.s;
+
+            tg = g <= .5 ? 0 : Math.min(tg, Math.sqrt(200 * g));
+            t.st = g < 10 ? "Held at signal" : "Braking";
+
+        } else if (sg == "Y") {
+            tg *= .5;
+            t.st = "Caution";
+        }
+
+        for (const o of T) {
+            if (o != t) {
+                let g = -1;
+
+                if (o.e == t.e && o.s > t.s) g = o.s - t.s;
+                else if (nx && o.e == nx.id) g = e.len - t.s + o.s;
+
+                if (g >= 0 && g < 46) {
+                    tg = Math.min(tg, g < 32 ? 0 : o.v);
+                    t.st = "Following";
+                }
+            }
+        }
+
+        if (s.estop) {
+            tg = 0;
+            t.st = "Emergency stop";
+        }
+
+        t.v = Math.max(
+            0,
+            t.v + Math.max(-150 * dt, Math.min(55 * dt, tg - t.v))
+        );
+
+        t.s += t.v * dt;
+
+        if (t.v < 2) t.wait += dt;
+
+        const ps = pos(t);
+
+        if (t.v > 8 && Math.random() < dt * 9) {
+            P.push({
+                x: ps[0] - 8 * Math.cos(ps[2]),
+                y: ps[1] - 8 * Math.sin(ps[2]),
+                vx: (Math.random() - .5) * 10,
+                vy: -14,
+                l: 1,
+                sm: 1
+            });
+        }
+
+        if (t.v > 10 && t.st == "Braking" && Math.random() < dt * 25) {
+            P.push({
+                x: ps[0] - 12 * Math.cos(ps[2]),
+                y: ps[1] + (Math.random() < .5 ? -6 : 6),
+                vx: (Math.random() - .5) * 50,
+                vy: (Math.random() - .5) * 50,
+                l: .3,
+                c: "#ffb84a"
+            });
+        }
+
+        if (t.s >= e.len) {
+            const n = N[e.b];
+
+            if (n.t == "s") {
+                t.rm = 1;
+                arrive(t, n);
+
+            } else if (nx) {
+                t.s -= e.len;
+                t.pe.unshift(t.e);
+                t.pe.length = Math.min(t.pe.length, 4);
+                t.e = nx.id;
+
+            } else {
+                t.s = e.len;
+            }
+        }
+
+        if (s.el > t.dl && !t.late && !t.rm) {
+            t.late = 1;
+            s.late++;
+            s.score -= 20;
+
+            note(t.id + " is delayed (-20)", "w");
+        }
     }
 
-    if (junctions[toId] && !canEnter(train, fromId, toId)) {
-        return;
+    s.danger = 0;
+
+    for (let i = 0; i < T.length; i++) {
+        for (let j = i + 1; j < T.length; j++) {
+            const a = pos(T[i]),
+                b = pos(T[j]),
+                g = Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+            if (g < 14) {
+                T[i].rm = T[j].rm = 1;
+
+                s.cr++;
+                s.score -= 150;
+
+                boom(
+                    (a[0] + b[0]) / 2,
+                    (a[1] + b[1]) / 2
+                );
+
+                note("COLLISION " + T[i].id + " / " + T[j].id + " (-150)", "d");
+
+                SFX.crash();
+
+            } else if (g < 50 && T[i].e != T[j].e) {
+                s.danger = 1;
+            }
+        }
     }
 
-    const dx = to.x - from.x;
-    const dy = to.y - from.y;
-    const distance = Math.hypot(dx, dy);
-
-    if (distance <= 0) {
-        train.pathIndex++;
-        return;
+    if (s.danger && (alT -= dt) < 0) {
+        alT = .8;
+        SFX.alarm();
     }
 
-    const angle = Math.atan2(dy, dx);
-    train.angle = angle;
+    if (T.some(t => t.rm && sel == t)) sel = null;
 
-    let speed = train.speed;
+    T = T.filter(t => !t.rm);
 
-    if (junctions[toId]) {
-        const signal = junctions[toId].signal;
-        if (signal === "YELLOW") speed *= 0.55;
+    P.forEach(p => {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.l -= dt;
+    });
+
+    P = P.filter(p => p.l > 0);
+
+    if (T.some(t => t.v > 5) && (rumT -= dt) < 0) {
+        rumT = .4;
+        beep(48, .15, "triangle", .03);
     }
 
-    const step = speed * dt;
-    const nextProgress = Math.min(distance, train.progress + step);
-    const ratio = nextProgress / distance;
+    if (s.cr >= d.maxC) return end(0, "Too many collisions");
 
-    const nextX = from.x + dx * ratio;
-    const nextY = from.y + dy * ratio;
-
-    // Do not let trains enter another train's safety envelope.
-    if (sameTrackAhead(train, nextX, nextY)) {
-        return;
+    if (s.time <= 0) {
+        s.time = 0;
+        return end(s.dl >= d.req, s.dl >= d.req ? "" : "Time ran out");
     }
 
-    // Reserve the junction as the train approaches it.
-    if (junctions[toId] && distance - nextProgress < 30) {
-        reserveJunction(train, toId);
+    if (s.sp.every(q => q.on) && !T.length) {
+        end(s.dl >= d.req, "Not enough trains reached the right station");
+    }
+}
+
+function arrive(t, n) {
+    const s = S,
+        p = pos(t);
+
+    if (n.d == t.de) {
+        let pt = 100;
+
+        if (!t.late) pt += 50;
+        if (t.wait < 8) pt += 25;
+
+        s.score += pt;
+        s.dl++;
+
+        spark(n.x, n.y, DC[n.d]);
+
+        P.push({
+            x: n.x - 70,
+            y: n.y - 14,
+            vx: 0,
+            vy: -28,
+            l: 1.6,
+            tx: "+" + pt
+        });
+
+        note(t.id + " delivered to " + DN[n.d] + " +" + pt, "ok");
+
+        SFX.ok();
+
+    } else {
+        s.wr++;
+        s.score -= 100;
+
+        note(t.id + " arrived at the wrong station (-100)", "d");
+
+        SFX.no();
+    }
+}
+
+function boom(x, y) {
+    S.shake = .5;
+
+    for (let i = 0; i < 40; i++) {
+        const a = Math.random() * 6.3,
+            v = 30 + Math.random() * 120;
+
+        P.push({
+            x,
+            y,
+            vx: Math.cos(a) * v,
+            vy: Math.sin(a) * v,
+            l: .6 + Math.random() * .6,
+            c: ["#ff7a2a", "#ffd24a", "#fff", "#ff3b3b"][i % 4]
+        });
+    }
+}
+
+function spark(x, y, c) {
+    for (let i = 0; i < 24; i++) {
+        const a = Math.random() * 6.3,
+            v = 20 + Math.random() * 80;
+
+        P.push({
+            x,
+            y,
+            vx: Math.cos(a) * v,
+            vy: Math.sin(a) * v - 30,
+            l: .8,
+            c
+        });
+    }
+}
+
+function flip(n) {
+    if (T.some(t => {
+        const e = E[t.e];
+
+        return (e.b == n.id && e.len - t.s < 50) ||
+            (e.a == n.id && t.s < 50);
+    })) {
+        note("Junction " + n.id + " occupied: switch locked", "w");
+
+        return SFX.no();
     }
 
-    train.progress = nextProgress;
-    train.x = nextX;
-    train.y = nextY;
+    for (let k = 1; k <= n.outs.length; k++) {
+        const i = (n.sw + k) % n.outs.length;
 
-    train.smokeTimer += dt;
-    if (train.smokeTimer > 0.14) {
-        train.smokeTimer = 0;
-        addParticle(
-            train.x - Math.cos(train.angle) * 25,
-            train.y - Math.sin(train.angle) * 25,
-            "#d7e4e8",
-            "smoke"
+        if (!E[n.outs[i]].closed) {
+            n.sw = i;
+            break;
+        }
+    }
+
+    SFX.sw();
+}
+
+function end(win, why) {
+    const s = S,
+        d = LV[s.l];
+
+    if (s.over) return;
+
+    s.over = 1;
+    st = "end";
+
+    if (win) s.score += Math.floor(s.time);
+
+    const mx = d.req * 175,
+        r = s.score / mx,
+        rk = r >= .85 ? "S" : r >= .65 ? "A" : r >= .4 ? "B" : "C",
+        nb = s.score > best;
+
+    if (nb) {
+        best = s.score;
+
+        try {
+            localStorage.setItem("tn_best", best);
+        } catch (e) { }
+    }
+
+    win ? SFX.win() : SFX.lose();
+
+    const row = (a, b) =>
+        "<div class=row><span>" + a + "</span><b>" + b + "</b></div>";
+
+    ov(
+        "<div class=pn>" +
+        "<h2 style='color:" + (win ? "var(--g)" : "var(--r)") + "'>" +
+        (win ? "MISSION ACCOMPLISHED" : "MISSION FAILED") +
+        "</h2>" +
+
+        (win
+            ? "<div class=rank>" + rk + "</div><p>" +
+            {
+                S: "Excellent railway management",
+                A: "Very good",
+                B: "Good",
+                C: "Needs improvement"
+            }[rk] + "</p>"
+            : "<p>" + why + "</p>") +
+
+        row("Final score", s.score + (nb ? " (new best)" : "")) +
+        row("Trains delivered", s.dl + " / " + d.n) +
+        row("Collisions", s.cr) +
+        row("Delayed trains", s.late) +
+        (win ? row("Time remaining", fmt(s.time)) : "") +
+
+        (win && s.l < LV.length - 1
+            ? "<button onclick='go(" + (s.l + 1) + ")'>Next Level</button>"
+            : "") +
+
+        "<button onclick='go(" + s.l + ")'>" +
+        (win ? "Replay Level" : "Restart Level") +
+        "</button>" +
+
+        "<button onclick='menu()'>Main Menu</button></div>"
+    );
+}
+
+/* ---------- rendering ---------- */
+
+const bg = document.createElement("canvas");
+
+bg.width = W;
+bg.height = H;
+
+(function () {
+    const g = bg.getContext("2d");
+
+    let q = g.createLinearGradient(0, 0, 0, H);
+
+    q.addColorStop(0, "#0e1b2e");
+    q.addColorStop(1, "#0a1422");
+
+    g.fillStyle = q;
+    g.fillRect(0, 0, W, H);
+
+    let r = 7;
+
+    const rn = () => (r = r * 16807 % 2147483647) / 2147483647;
+
+    for (let i = 0; i < 1400; i++) {
+        g.fillStyle = "rgba(130,150,180," + rn() * .07 + ")";
+        g.fillRect(rn() * W, rn() * H, 2, 2);
+    }
+
+    const seg = ED.concat("E3>M").map(k => {
+        const [a, b] = k.split(">"),
+            p = ND.find(n => n[0] == a),
+            q = ND.find(n => n[0] == b);
+
+        return [p[1], p[2], q[1], q[2]];
+    });
+
+    const dist = (x, y) => Math.min(
+        ...seg.map(([a, b, c, d]) => {
+            const l = Math.hypot(c - a, d - b),
+                t = Math.max(
+                    0,
+                    Math.min(
+                        1,
+                        ((x - a) * (c - a) + (y - b) * (d - b)) / (l * l)
+                    )
+                );
+
+            return Math.hypot(
+                x - a - t * (c - a),
+                y - b - t * (d - b)
+            );
+        })
+    );
+
+    for (let i = 0; i < 4; i++) {
+        let x, y, n = 0;
+
+        do {
+            x = 60 + rn() * 880;
+            y = 30 + rn() * 500;
+        } while (dist(x, y) < 60 && n++ < 99);
+
+        g.fillStyle = "#1a2638";
+        g.fillRect(x, y, 50, 34);
+
+        g.fillStyle = "#2a3a55";
+        g.fillRect(x, y, 50, 8);
+
+        g.fillStyle = "#ffd98a";
+
+        for (let k = 0; k < 4; k++) {
+            g.fillRect(x + 6 + k * 11, y + 16, 6, 8);
+        }
+    }
+
+    for (let i = 0; i < 55; i++) {
+        let x = rn() * W,
+            y = rn() * H;
+
+        if (dist(x, y) < 42) continue;
+
+        g.fillStyle = "rgba(0,0,0,.35)";
+        g.beginPath();
+        g.arc(x + 3, y + 4, 9, 0, 7);
+        g.fill();
+
+        g.fillStyle = "#17402c";
+        g.beginPath();
+        g.arc(x, y, 9, 0, 7);
+        g.fill();
+
+        g.fillStyle = "#22603f";
+        g.beginPath();
+        g.arc(x - 2, y - 2, 5, 0, 7);
+        g.fill();
+    }
+
+    q = g.createRadialGradient(W / 2, H / 2, 250, W / 2, H / 2, 650);
+
+    q.addColorStop(0, "rgba(0,0,0,0)");
+    q.addColorStop(1, "rgba(0,0,0,.55)");
+
+    g.fillStyle = q;
+    g.fillRect(0, 0, W, H);
+})();
+
+function rr(x, y, w, h, r) {
+    cx.beginPath();
+
+    cx.roundRect
+        ? cx.roundRect(x, y, w, h, r)
+        : cx.rect(x, y, w, h);
+}
+
+function path(e) {
+    cx.beginPath();
+    cx.moveTo(e.x1, e.y1);
+    cx.lineTo(e.x2, e.y2);
+}
+
+function train(x, y, a, col, cars, lit, brk) {
+    cx.save();
+
+    cx.translate(x, y);
+    cx.rotate(a);
+
+    if (lit) {
+        const g = cx.createLinearGradient(0, 0, 80, 0);
+
+        g.addColorStop(0, "rgba(255,240,180," + (.3 + .05 * Math.sin(Date.now() / 150)) + ")");
+        g.addColorStop(1, "rgba(255,240,180,0)");
+
+        cx.fillStyle = g;
+        cx.beginPath();
+        cx.moveTo(0, -3);
+        cx.lineTo(80, -20);
+        cx.lineTo(80, 20);
+        cx.lineTo(0, 3);
+        cx.fill();
+    }
+
+    for (let i = 0; i <= cars; i++) {
+        const x0 = -(i + 1) * 30 + 2;
+
+        cx.fillStyle = "rgba(0,0,0,.4)";
+        rr(x0 + 2, -4.5, 28, 13, 3);
+        cx.fill();
+
+        cx.fillStyle = i ? "#46536b" : col;
+        rr(x0, -6.5, 28, 13, 3);
+        cx.fill();
+
+        cx.strokeStyle = "#0006";
+        cx.lineWidth = 1;
+        cx.stroke();
+
+        cx.fillStyle = i ? col : "rgba(255,255,255,.28)";
+        cx.fillRect(x0 + 3, -1.2, 22, 2.4);
+
+        cx.fillStyle = "#cfe6ff";
+
+        if (i) {
+            for (let k = 0; k < 4; k++) {
+                cx.fillRect(x0 + 4 + k * 6, -5, 4, 2.4);
+                cx.fillRect(x0 + 4 + k * 6, 2.6, 4, 2.4);
+            }
+        } else {
+            cx.fillStyle = "#0b1424";
+            cx.fillRect(x0 + 20, -5, 6, 10);
+
+            cx.fillStyle = "#fff7c8";
+            cx.fillRect(x0 + 27, -5, 1.6, 2);
+            cx.fillRect(x0 + 27, 3, 1.6, 2);
+        }
+
+        if (brk && Math.random() < .5) {
+            cx.fillStyle = "#ffb84a";
+
+            cx.fillRect(
+                x0 + Math.random() * 26,
+                Math.random() < .5 ? -7 : 6,
+                1.6,
+                1.6
+            );
+        }
+    }
+
+    cx.restore();
+}
+
+function at(t, d) {
+    const l = [t.e].concat(t.pe);
+
+    let i = 0,
+        s = t.s - d,
+        e = E[l[0]];
+
+    while (s < 0 && i + 1 < l.length) {
+        e = E[l[++i]];
+        s += e.len;
+    }
+
+    return [
+        e.x1 + e.ux * s,
+        e.y1 + e.uy * s
+    ];
+}
+
+function car(x, y, a, col, lo, ty, i, last) {
+    cx.save();
+
+    cx.translate(x, y);
+    cx.rotate(a);
+
+    cx.fillStyle = "rgba(0,0,0,.45)";
+    rr(-12, -3, 30, 14, 4);
+    cx.fill();
+
+    cx.fillStyle = "#1a1f2a";
+    cx.fillRect(-17, -1, 4, 2);
+
+    const F = ty == "F";
+
+    cx.beginPath();
+
+    if (lo) {
+        cx.moveTo(-14, -6.5);
+        cx.lineTo(7, -6.5);
+        cx.quadraticCurveTo(19, -6, 22, 0);
+        cx.quadraticCurveTo(19, 6, 7, 6.5);
+        cx.lineTo(-14, 6.5);
+        cx.closePath();
+    } else {
+        rr(-14, -6.5, 28, 13, 2);
+    }
+
+    cx.fillStyle = col;
+    cx.fill();
+
+    cx.strokeStyle = "#0009";
+    cx.lineWidth = 1;
+    cx.stroke();
+
+    cx.save();
+    cx.clip();
+
+    let g = cx.createLinearGradient(0, -6.5, 0, 6.5);
+
+    g.addColorStop(0, "rgba(255,255,255,.45)");
+    g.addColorStop(.45, "rgba(255,255,255,0)");
+    g.addColorStop(1, "rgba(0,0,0,.4)");
+
+    cx.fillStyle = g;
+    cx.fillRect(-16, -7, 42, 14);
+
+    if (!lo) {
+        cx.fillStyle = "rgba(0,0,0,.16)";
+        cx.fillRect(-16, -7, 42, 14);
+    }
+
+    cx.fillStyle = "rgba(255,255,255,.85)";
+    cx.fillRect(-16, -6.5, 42, 1.8);
+    cx.fillRect(-16, 4.7, 42, 1.8);
+
+    if (F && !lo) {
+        cx.strokeStyle = "rgba(0,0,0,.35)";
+        cx.lineWidth = .8;
+        cx.beginPath();
+
+        for (let k = 0; k < 7; k++) {
+            cx.moveTo(-12 + k * 4, -5);
+            cx.lineTo(-12 + k * 4, 5);
+        }
+
+        cx.stroke();
+
+    } else {
+        cx.fillStyle = "rgba(55,66,88,.6)";
+        cx.fillRect(-12, -2.2, 22, 4.4);
+
+        cx.fillStyle = "#9aa6b8";
+        cx.fillRect(-9, -1.6, 5, 3.2);
+        cx.fillRect(1, -1.6, 5, 3.2);
+
+        cx.fillStyle = "#1d3a5c";
+
+        for (let k = 0; k < (lo ? 3 : 6); k++) {
+            cx.fillRect(-12 + k * 4.2, -4.7, 3, 1.7);
+            cx.fillRect(-12 + k * 4.2, 3, 3, 1.7);
+        }
+
+        if (i == 1 || (F && lo)) {
+            cx.strokeStyle = "#15181f";
+            cx.lineWidth = .9;
+            cx.beginPath();
+            cx.moveTo(-4, -3.2);
+            cx.lineTo(2, 0);
+            cx.lineTo(-4, 3.2);
+            cx.stroke();
+        }
+    }
+
+    if (lo) {
+        cx.fillStyle = "#0e2036";
+        cx.beginPath();
+        cx.moveTo(8, -4.6);
+        cx.lineTo(15, -3);
+        cx.lineTo(15, 3);
+        cx.lineTo(8, 4.6);
+        cx.closePath();
+        cx.fill();
+
+        cx.fillStyle = "rgba(140,190,255,.35)";
+        cx.fillRect(10, -3.6, 3, 1.2);
+    }
+
+    cx.restore();
+
+    cx.fillStyle = "#0c0f14";
+
+    [-9, 9].forEach(w => {
+        cx.fillRect(w - 3.2, -7.7, 6.4, 1.7);
+        cx.fillRect(w - 3.2, 6, 6.4, 1.7);
+    });
+
+    if (lo) {
+        cx.shadowColor = "#fff2b0";
+        cx.shadowBlur = 8;
+        cx.fillStyle = "#fff7c8";
+
+        [-2.3, 2.3].forEach(o => {
+            cx.beginPath();
+            cx.arc(20, o, 1.4, 0, 7);
+            cx.fill();
+        });
+
+        cx.shadowBlur = 0;
+    }
+
+    if (last) {
+        cx.fillStyle = "#ff3b3b";
+        cx.fillRect(-15, -4, 1.4, 2);
+        cx.fillRect(-15, 2, 1.4, 2);
+    }
+
+    cx.restore();
+}
+
+function mt(x, y, col, n, ty) {
+    for (let i = n; i >= 0; i--) {
+        car(x - 15 - 30 * i, y, 0, col, !i, ty, i, i == n);
+    }
+}
+
+function station(n) {
+    const c = DC[n.d],
+        x = n.x,
+        y = n.y,
+        t = Date.now() / 1000;
+
+    const gl = cx.createRadialGradient(x - 30, y - 20, 10, x - 30, y - 20, 115);
+
+    gl.addColorStop(0, c + "38");
+    gl.addColorStop(1, c + "00");
+
+    cx.fillStyle = gl;
+    cx.fillRect(x - 150, y - 100, 230, 150);
+
+    cx.fillStyle = "#1b2640";
+    rr(x - 100, y - 74, 134, 34, 4);
+    cx.fill();
+
+    cx.fillStyle = c + "55";
+    cx.fill();
+
+    cx.strokeStyle = "#0008";
+    cx.lineWidth = 1;
+    cx.stroke();
+
+    cx.fillStyle = c;
+    cx.fillRect(x - 100, y - 74, 134, 6);
+
+    cx.fillStyle = "#ffd98a";
+
+    for (let k = 0; k < 6; k++) {
+        cx.fillRect(x - 90 + k * 20, y - 62, 10, 9);
+    }
+
+    cx.fillStyle = c;
+    rr(x - 70, y - 93, 96, 17, 4);
+    cx.fill();
+
+    cx.fillStyle = "#07101f";
+    cx.font = "bold 11px Rajdhani,sans-serif";
+    cx.fillText(DS[n.d] + " " + DN[n.d].toUpperCase(), x - 64, y - 80);
+
+    let g = cx.createLinearGradient(0, y - 30, 0, y - 12);
+
+    g.addColorStop(0, "#9aa5b8");
+    g.addColorStop(1, "#6b768b");
+
+    cx.fillStyle = g;
+    cx.fillRect(x - 104, y - 30, 142, 18);
+
+    cx.strokeStyle = "rgba(0,0,0,.18)";
+    cx.lineWidth = 1;
+    cx.beginPath();
+
+    for (let k = 0; k < 12; k++) {
+        cx.moveTo(x - 104 + k * 12, y - 30);
+        cx.lineTo(x - 104 + k * 12, y - 12);
+    }
+
+    cx.stroke();
+
+    cx.fillStyle = "#ffcc33";
+    cx.fillRect(x - 104, y - 14, 142, 2);
+
+    cx.fillStyle = "#0b1424";
+    cx.font = "bold 8px sans-serif";
+    cx.fillText("PLATFORM " + (n.d + 1), x - 98, y - 18);
+
+    for (let k = 0; k < 7; k++) {
+        cx.fillStyle = ["#e8b4a0", "#9fc3e8", "#f2d36b", "#c9a3e8"][k % 4];
+
+        cx.beginPath();
+        cx.arc(
+            x - 30 + ((k * 29 + n.d * 17) % 64),
+            y - 23 + Math.sin(t * 2 + k) * .7,
+            2.2,
+            0,
+            7
+        );
+        cx.fill();
+    }
+
+    cx.fillStyle = c + "d0";
+    rr(x - 100, y - 36, 134, 15, 3);
+    cx.fill();
+
+    cx.fillStyle = "#fff";
+    cx.fillRect(x - 100, y - 22, 134, 2);
+
+    cx.fillStyle = "#aab5c8";
+
+    for (let k = 0; k < 5; k++) {
+        cx.fillRect(x - 96 + k * 30, y - 21, 2, 8);
+    }
+
+    for (let k = 0; k < 2; k++) {
+        const lx = x - 70 + k * 70,
+            r = cx.createRadialGradient(lx, y - 26, 1, lx, y - 26, 16);
+
+        r.addColorStop(0, "rgba(255,230,160,.5)");
+        r.addColorStop(1, "rgba(255,230,160,0)");
+
+        cx.fillStyle = r;
+        cx.fillRect(lx - 16, y - 42, 32, 32);
+
+        cx.fillStyle = "#fff3c0";
+        cx.beginPath();
+        cx.arc(lx, y - 26, 2, 0, 7);
+        cx.fill();
+    }
+
+    cx.fillStyle = "#c0392b";
+    cx.fillRect(x + 6, y - 9, 6, 18);
+
+    cx.fillStyle = "#fff";
+    cx.fillRect(x + 6, y - 5, 6, 2);
+    cx.fillRect(x + 6, y + 3, 6, 2);
+
+    cx.fillStyle = "rgba(255,176,32," + (.5 + .5 * Math.sin(t * 5)) + ")";
+    cx.beginPath();
+    cx.arc(x + 9, y - 13, 2.6, 0, 7);
+    cx.fill();
+}
+
+function trainT(t, col, n) {
+    const h = at(t, 0),
+        f = at(t, 5),
+        r = at(t, 25),
+        a = Math.atan2(f[1] - r[1], f[0] - r[0]);
+
+    cx.save();
+
+    cx.translate(h[0], h[1]);
+    cx.rotate(a);
+
+    const g = cx.createLinearGradient(0, 0, 85, 0);
+
+    g.addColorStop(0, "rgba(255,240,180," + (.32 + .05 * Math.sin(Date.now() / 150)) + ")");
+    g.addColorStop(1, "rgba(255,240,180,0)");
+
+    cx.fillStyle = g;
+    cx.beginPath();
+    cx.moveTo(0, -3);
+    cx.lineTo(85, -22);
+    cx.lineTo(85, 22);
+    cx.lineTo(0, 3);
+    cx.fill();
+
+    cx.restore();
+
+    for (let i = n; i >= 0; i--) {
+        const p = at(t, 30 * i + 5),
+            q = at(t, 30 * i + 25);
+
+        car(
+            (p[0] + q[0]) / 2,
+            (p[1] + q[1]) / 2,
+            Math.atan2(p[1] - q[1], p[0] - q[0]),
+            col,
+            !i,
+            t.ty,
+            i,
+            i == n
+        );
+    }
+}
+
+function draw() {
+    cx.setTransform(sc, 0, 0, sc, 0, 0);
+
+    if (S && S.shake > 0) {
+        S.shake -= .016;
+
+        cx.translate(
+            (Math.random() - .5) * 10 * S.shake,
+            (Math.random() - .5) * 10 * S.shake
         );
     }
 
-    // Release the previous junction after clearing it.
-    if (train.reservedJunction) {
-        const reservedNode = nodes[train.reservedJunction];
-        if (Math.hypot(train.x - reservedNode.x, train.y - reservedNode.y) > 52) {
-            releaseJunction(train);
+    cx.drawImage(bg, 0, 0);
+
+    if (!E) return;
+
+    const es = Object.values(E),
+        now = Date.now();
+
+    cx.lineCap = "round";
+
+    es.forEach(e => {
+        path(e);
+        cx.strokeStyle = "#262e3b";
+        cx.lineWidth = 17;
+        cx.stroke();
+    });
+
+    cx.lineCap = "butt";
+
+    es.forEach(e => {
+        path(e);
+        cx.strokeStyle = "#6b5a48";
+        cx.lineWidth = 12;
+        cx.setLineDash([3, 6]);
+        cx.stroke();
+    });
+
+    cx.setLineDash([]);
+    cx.lineCap = "round";
+
+    es.forEach(e => {
+        [-3.6, 3.6].forEach(o => {
+            cx.beginPath();
+
+            cx.moveTo(
+                e.x1 - e.uy * o,
+                e.y1 + e.ux * o
+            );
+
+            cx.lineTo(
+                e.x2 - e.uy * o,
+                e.y2 + e.ux * o
+            );
+
+            cx.strokeStyle = "#a9b4c6";
+            cx.lineWidth = 1.8;
+            cx.stroke();
+        });
+    });
+
+    Object.values(N).forEach(n => {
+        if (n.t == "j") {
+            const e = nextE(n);
+
+            cx.beginPath();
+            cx.moveTo(n.x, n.y);
+            cx.lineTo(n.x + e.ux * 80, n.y + e.uy * 80);
+
+            cx.strokeStyle = "rgba(74,163,255,.6)";
+            cx.lineWidth = 3;
+            cx.stroke();
+
+            n.sa += (n.sw - n.sa) * .2;
+
+            const i = Math.floor(n.sa),
+                f = n.sa - i,
+                a = E[n.outs[i]],
+                b = E[n.outs[Math.min(i + 1, n.outs.length - 1)]],
+                ux = a.ux + (b.ux - a.ux) * f,
+                uy = a.uy + (b.uy - a.uy) * f;
+
+            cx.beginPath();
+            cx.arc(n.x, n.y, 13, 0, 7);
+
+            cx.strokeStyle = "rgba(74,163,255," + (.6 + .3 * Math.sin(now / 300)) + ")";
+            cx.lineWidth = 2;
+            cx.stroke();
+
+            cx.beginPath();
+            cx.moveTo(n.x, n.y);
+            cx.lineTo(n.x + ux * 24, n.y + uy * 24);
+
+            cx.strokeStyle = "#fff";
+            cx.lineWidth = 3;
+            cx.stroke();
+
+            cx.fillStyle = "#9fb8e0";
+            cx.font = "10px sans-serif";
+            cx.fillText(n.id, n.x - 9, n.y - 19);
+
+        } else if (n.t == "e") {
+            cx.fillStyle = "#8fa3c4";
+            cx.font = "bold 10px sans-serif";
+            cx.fillText("ENTRY " + n.id, n.x - 4, n.y - 18);
+
+        } else if (n.t == "s") {
+            station(n);
         }
+    });
+
+    es.forEach(e => {
+        const mx = (e.x1 + e.x2) / 2,
+            my = (e.y1 + e.y2) / 2;
+
+        if (e.closed) {
+            path(e);
+
+            cx.strokeStyle = "rgba(255,69,69,.85)";
+            cx.lineWidth = 9;
+            cx.setLineDash([8, 8]);
+            cx.stroke();
+            cx.setLineDash([]);
+
+            cx.fillStyle = "#fff";
+            cx.font = "bold 18px sans-serif";
+            cx.fillText("\u2715", mx - 6, my + 6);
+        }
+
+        if (S.cl.warn == e.id) {
+            path(e);
+
+            cx.strokeStyle = "rgba(255,176,32," + (.4 + .4 * Math.sin(now / 120)) + ")";
+            cx.lineWidth = 8;
+            cx.setLineDash([6, 8]);
+            cx.stroke();
+            cx.setLineDash([]);
+        }
+
+        if (e.sig) {
+            const s = sigS(e),
+                p = sp(e);
+
+            cx.strokeStyle = "#556";
+            cx.lineWidth = 2;
+            cx.beginPath();
+
+            cx.moveTo(
+                e.x2 - e.ux * 40,
+                e.y2 - e.uy * 40
+            );
+
+            cx.lineTo(p[0], p[1]);
+            cx.stroke();
+
+            cx.fillStyle = "#0b0f18";
+            rr(p[0] - 6, p[1] - 14, 12, 28, 3);
+            cx.fill();
+
+            cx.strokeStyle = "#3a4660";
+            cx.stroke();
+
+            [["R", "#ff4545"], ["Y", "#ffb020"], ["G", "#2fd06b"]].forEach(
+                ([k, c], i) => {
+                    const on = s == k || (s == "R" && k == "R");
+
+                    cx.fillStyle = on ? c : "#2a2f3a";
+                    cx.shadowColor = c;
+                    cx.shadowBlur = on ? 12 : 0;
+
+                    cx.beginPath();
+                    cx.arc(p[0], p[1] - 8 + i * 8, 3, 0, 7);
+                    cx.fill();
+
+                    cx.shadowBlur = 0;
+                }
+            );
+        }
+    });
+
+    T.forEach(t => {
+        const p = pos(t),
+            y = TY[t.ty],
+            c = DC[t.de];
+
+        trainT(t, c, y.c);
+
+        cx.fillStyle = "#fff";
+        cx.font = "bold 9px sans-serif";
+        cx.fillText(DS[t.de] + " " + t.id, p[0] - 16, p[1] - 11);
+
+        if (t == sel) {
+            cx.beginPath();
+            cx.arc(p[0], p[1], 20, 0, 7);
+
+            cx.strokeStyle = "#fff";
+            cx.lineWidth = 1.5;
+            cx.setLineDash([4, 4]);
+            cx.stroke();
+            cx.setLineDash([]);
+        }
+
+        if (S.danger && t.v > 0) { }
+    });
+
+    if (S.danger) {
+        cx.fillStyle = "rgba(255,50,50," + (.05 + .05 * Math.sin(now / 90)) + ")";
+        cx.fillRect(0, 0, W, H);
     }
 
-    if (train.progress >= distance) {
-        train.x = to.x;
-        train.y = to.y;
-        train.pathIndex++;
-        train.progress = 0;
+    for (let i = 0; i < 3; i++) {
+        const x = ((now / 40 + i * 420) % 1400) - 200;
 
-        if (train.pathIndex >= train.path.length - 1) {
-            deliverTrain(train);
+        cx.fillStyle = "rgba(0,10,30,.14)";
+        cx.beginPath();
+        cx.ellipse(x, 120 + i * 170, 150, 50, .3, 0, 7);
+        cx.fill();
+    }
+
+    P.forEach(p => {
+        if (p.tx) {
+            cx.globalAlpha = Math.min(1, p.l);
+            cx.fillStyle = "#ffd24a";
+            cx.font = "bold 18px Orbitron,sans-serif";
+            cx.fillText(p.tx, p.x, p.y);
+
+        } else if (p.sm) {
+            cx.globalAlpha = Math.max(0, p.l) * .3;
+            cx.fillStyle = "#cfd6e2";
+
+            cx.beginPath();
+            cx.arc(p.x, p.y, 3 + (1 - p.l) * 7, 0, 7);
+            cx.fill();
+
+        } else {
+            cx.globalAlpha = Math.max(0, p.l);
+            cx.fillStyle = p.c;
+            cx.fillRect(p.x, p.y, 3, 3);
         }
+    });
+
+    cx.globalAlpha = 1;
+
+    if (S.paused) {
+        cx.fillStyle = "#000a";
+        cx.fillRect(0, 0, W, H);
+
+        cx.fillStyle = "#fff";
+        cx.font = "bold 48px sans-serif";
+        cx.fillText("PAUSED", 400, 290);
     }
 }
 
-function checkCollisions() {
-    const moving = trains.filter(train => train.moving && !train.delivered && !train.collision);
+const sp = e => [
+    e.x2 - e.ux * 40 - e.uy * 18,
+    e.y2 - e.uy * 40 + e.ux * 18
+];
 
-    for (let i = 0; i < moving.length; i++) {
-        for (let j = i + 1; j < moving.length; j++) {
-            const a = moving[i];
-            const b = moving[j];
+/* ---------- UI ---------- */
 
-            const distance = Math.hypot(a.x - b.x, a.y - b.y);
+const fmt = s =>
+    Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 
-            if (distance < CONFIG.collisionGap) {
-                a.collision = true;
-                b.collision = true;
-                a.moving = false;
-                b.moving = false;
+function ov(h) {
+    $("ov").innerHTML = h;
+    $("ov").className = "show";
+}
 
-                game.collisions++;
-                game.message = `Collision detected between Train ${a.id} and Train ${b.id}.`;
-                addBurst((a.x + b.x) / 2, (a.y + b.y) / 2, "#ff4d61", 30);
-                sound("collision");
-                finishGame("failure", "Collision Detected", game.message);
+function hide() {
+    $("ov").className = "";
+}
+
+function hud() {
+    const s = S,
+        d = LV[s.l];
+
+    $("hl").textContent = "Level " + (s.l + 1) + ": " + d.name;
+    $("hs").textContent = s.score;
+    $("ht").textContent = fmt(s.time);
+    $("ht").style.color = s.time < 20 ? "var(--r)" : "";
+    $("hd").textContent = s.dl + "/" + d.req;
+    $("hc").textContent = s.cr + "/" + d.maxC;
+
+    const pc = Math.round((s.dl + s.wr + s.cr * 2) / d.n * 100);
+
+    $("obj").innerHTML =
+        "<div class=row><span>Deliver " + d.req + " of " + d.n + " trains</span><b class=" +
+        (s.dl >= d.req ? "ok" : "") + ">" + s.dl + "</b></div>" +
+
+        "<div class=row><span>Under " + d.maxC + " collisions</span><b>" + s.cr + "</b></div>" +
+
+        "<div class=row><span>Delayed / best</span><b>" + s.late + " / " + best + "</b></div>" +
+
+        "<div class=bar><i style='width:" + Math.min(100, pc) + "%'></i></div>" +
+
+        "<small style='color:var(--mu)'>Level completion " + Math.min(100, pc) + "%</small>";
+
+    $("inc").innerHTML = s.sp.filter(q => !q.on).slice(0, 4).map(q =>
+        "<div class=row><span><i class=chip style='background:" + DC[q.de] + "'></i>" +
+        q.id + " " + TY[q.ty].n + "</span><span>" +
+        q.en + " \u2192 " + DN[q.de] + " (" +
+        Math.max(0, Math.ceil(q.t - s.el)) + "s)</span></div>"
+    ).join("") || "<div class=row>All trains dispatched</div>";
+
+    $("net").innerHTML =
+        "<div class=row><span>Active trains</span><b>" + T.length + "</b></div>" +
+
+        Object.values(N).filter(n => n.t == "j").map(n =>
+            "<div class=row><span>Switch " + n.id + "</span><b>\u2192 " + nextE(n).b + "</b></div>"
+        ).join("") +
+
+        "<div class=row><span>Network</span><b class=" +
+        (s.danger ? "d" : s.estop ? "w" : "ok") + ">" +
+        (s.danger ? "COLLISION RISK" : s.estop ? "E-STOP" : "Normal") +
+        "</b></div>";
+
+    $("al").innerHTML = A.map(a =>
+        "<div class=" + ({ w: "w", d: "d", ok: "ok" }[a.k] || "") + ">" +
+        a.m + "</div>"
+    ).join("");
+
+    let h = "";
+
+    if (hints) {
+        for (const q of d.hn) {
+            if (s.el >= q[0]) h = q[1];
+        }
+    }
+
+    $("hint").style.display = hints ? "flex" : "none";
+
+    $("hint").innerHTML =
+        "<b>TIP</b><span>" +
+        (h || "Keep every train moving and clear of conflicts.") +
+        "</span>";
+
+    const t = sel && T.includes(sel) ? sel : null;
+
+    if (!t) {
+        $("ti").innerHTML =
+            "<span style='color:var(--mu)'>Click a train to inspect it. Click junctions to switch, signals to hold or release.</span>";
+
+        return;
+    }
+
+    let e = E[t.e],
+        dist = e.len - t.s,
+        n = N[e.b],
+        ok = 0;
+
+    for (let i = 0; i < 9 && n; i++) {
+        if (n.t == "s") {
+            ok = n.d == t.de;
+            break;
+        }
+
+        const x = nextE(n);
+
+        if (!x) break;
+
+        dist += x.len;
+        n = N[x.b];
+    }
+
+    $("ti").innerHTML =
+        "<b><i class=chip style='background:" + DC[t.de] + "'></i>" +
+        t.id + " " + TY[t.ty].n + "</b> \u2192 " +
+        DN[t.de] + " &nbsp; " +
+        Math.round(t.v * 1.4) + " km/h &nbsp; " +
+        t.st + " &nbsp; ETA " +
+        Math.ceil(dist / Math.max(t.sp * .8, 20)) +
+        "s &nbsp; Route: <b class=" + (ok ? "ok" : "d") + ">" +
+        (ok ? "correct" : "wrong destination") +
+        "</b> &nbsp; Due " + fmt(Math.max(0, t.dl - S.el));
+}
+
+function rs() {
+    const bx = $("cv"),
+        d = window.devicePixelRatio || 1,
+        w = innerWidth > 800
+            ? Math.max(300, Math.min(bx.clientWidth, (bx.clientHeight - 2) * W / H))
+            : bx.clientWidth;
+
+    cv.style.width = w + "px";
+    cv.style.height = w * H / W + "px";
+
+    cv.width = w * d;
+    cv.height = w * H / W * d;
+
+    sc = w * d / W;
+}
+
+addEventListener("resize", rs);
+
+cv.addEventListener("pointerdown", ev => {
+    if (st != "play" || S.paused) return;
+
+    const r = cv.getBoundingClientRect(),
+        x = (ev.clientX - r.left) * W / r.width,
+        y = (ev.clientY - r.top) * H / r.height;
+
+    for (const n of Object.values(N)) {
+        if (n.t == "j" && Math.hypot(n.x - x, n.y - y) < 24) {
+            return flip(n);
+        }
+    }
+
+    for (const e of Object.values(E)) {
+        if (e.sig) {
+            const p = sp(e);
+
+            if (Math.hypot(p[0] - x, p[1] - y) < 18) {
+                e.hold = !e.hold;
+
+                SFX.sig();
+
+                note(
+                    "Signal " + e.id.replace(">", "\u2192") +
+                    (e.hold ? " set RED" : " released"),
+                    "i"
+                );
+
                 return;
             }
         }
     }
-}
 
-/* =========================================================
-   DELIVERY, SCORE AND DELAYS
-========================================================= */
+    let b = null,
+        bd = 26;
 
-function addPoints(amount, category) {
-    const value = Math.trunc(amount);
-    game.score = Math.max(0, game.score + value);
+    for (const t of T) {
+        const p = pos(t),
+            d = Math.hypot(p[0] - x, p[1] - y);
 
-    if (value >= 0) {
-        game.breakdown[category] += value;
-    } else {
-        game.breakdown.penalty += Math.abs(value);
-    }
-
-    game.scores[`level${game.level}`] = game.score;
-}
-
-function deliverTrain(train) {
-    if (train.delivered) return;
-
-    train.delivered = true;
-    train.moving = false;
-    train.waiting = false;
-    releaseJunction(train);
-
-    game.delivered++;
-
-    addPoints(100, "delivery");
-
-    const lateBy = Math.max(0, game.elapsed - train.schedule);
-
-    if (lateBy <= 0.5) {
-        addPoints(50, "onTime");
-    } else {
-        const penalty = Math.min(75, Math.floor(lateBy / 5) * 5);
-        if (penalty > 0) addPoints(-penalty, "penalty");
-    }
-
-    addBurst(train.x, train.y, "#65f0b1", 24);
-    addParticle(train.x, train.y, "#65f0b1", "ring");
-
-    game.message = `Train ${train.id} successfully delivered to ${nodes[train.destination].name}.`;
-    sound("delivery");
-
-    if (
-        game.delivered >= currentLevel().target &&
-        game.collisions === 0 &&
-        !game.safeBonusAwarded
-    ) {
-        game.safeBonusAwarded = true;
-        addPoints(200, "safeBonus");
-    }
-
-    if (game.delivered >= currentLevel().target) {
-        finishGame("victory", "Railway Network Secured", "All required train deliveries were completed.");
-    }
-
-    updateHUD();
-}
-
-function updateDelays() {
-    game.delayedCount = 0;
-
-    trains.forEach(train => {
-        if (!train.moving || train.delivered) return;
-
-        train.delay = Math.max(0, game.elapsed - train.schedule);
-
-        if (train.delay > 5) {
-            game.delayedCount++;
-
-            if (!train.delayedCounted) {
-                train.delayedCounted = true;
-                game.message = `Warning: Train ${train.id} is delayed.`;
-            }
+        if (d < bd) {
+            bd = d;
+            b = t;
         }
-    });
-}
-
-/* =========================================================
-   SPAWNING
-========================================================= */
-
-function spawnSettings() {
-    if (game.level === 1) {
-        return {
-            max: CONFIG.level1MaxTrains,
-            interval: CONFIG.level1Spawn
-        };
     }
 
-    if (game.elapsed < 90) return { max: 4, interval: 15 };
-    if (game.elapsed < 180) return { max: 5, interval: 12 };
-    return { max: CONFIG.level2MaxTrains, interval: CONFIG.level2Spawn };
-}
-
-function spawnTrain() {
-    const settings = spawnSettings();
-    if (activeTrains().length >= settings.max) return;
-
-    const candidates = currentLevel().starts.filter(start =>
-        !trains.some(train =>
-            !train.delivered &&
-            Math.hypot(train.x - nodes[start].x, train.y - nodes[start].y) < 55
-        )
-    );
-
-    if (!candidates.length) return;
-
-    const start = candidates[Math.floor(Math.random() * candidates.length)];
-    createTrain(start, (nextTrainId - 1) % TRAIN_TYPES.length);
-
-    game.message = "A new train has entered the network. Assign its destination.";
-}
-
-/* =========================================================
-   LEVEL 2 GEOMETRY
-========================================================= */
-
-function updateGeometry(dt) {
-    if (game.level !== 2) return;
-
-    game.geometryTimer -= dt;
-
-    if (game.geometryTimer <= 0) {
-        game.geometryTimer = CONFIG.geometryInterval;
-        game.alternateGeometry = !game.alternateGeometry;
-        updateGeometry();
-
-        game.message = game.alternateGeometry
-            ? "Track geometry changed: South bypass is active."
-            : "Track geometry returned to standard configuration.";
-    }
-
-    setText("geometryTimer", `Track change: ${Math.ceil(game.geometryTimer)}s`);
-}
-
-/* =========================================================
-   GAME UPDATE AND END STATES
-========================================================= */
-
-function update(dt) {
-    if (!game || game.paused || terminal()) {
-        updateParticles(dt);
-        return;
-    }
-
-    dt = Math.min(dt, 0.05);
-
-    game.elapsed += dt;
-    game.countdown -= dt;
-    game.spawnTimer += dt;
-
-    signalPulse += dt * 3;
-    geometryPulse += dt;
-
-    trains.forEach(train => updateTrain(train, dt));
-
-    checkCollisions();
-    updateDelays();
-    updateGeometry(dt);
-
-    const spawn = spawnSettings();
-
-    if (game.spawnTimer >= spawn.interval) {
-        game.spawnTimer = 0;
-        spawnTrain();
-    }
-
-    if (game.level === 2 && game.countdown <= 0) {
-        game.countdown = 0;
-        finishGame("failure", "Time Expired", "The countdown reached zero before all deliveries were completed.");
-    }
-
-    if (game.level === 1 && game.countdown <= 0 && game.delivered < currentLevel().target) {
-        game.countdown = 0;
-        finishGame("failure", "Time Expired", "The railway delivery target was not completed in time.");
-    }
-
-    updateParticles(dt);
-    updateHUD();
-}
-
-/* =========================================================
-   VICTORY AND FAILURE SCREEN
-========================================================= */
-
-function performanceRating() {
-    const maxScore = currentLevel().target * 150 + 200;
-    const percent = maxScore ? game.score / maxScore * 100 : 0;
-
-    if (game.state === "victory" && percent >= 90 && game.collisions === 0) {
-        return "EXCELLENT";
-    }
-
-    if (percent >= 75) return "GOOD";
-    if (percent >= 50) return "AVERAGE";
-    return "NEEDS IMPROVEMENT";
-}
-
-function finishGame(outcome, title, message) {
-    if (terminal()) return;
-
-    game.state = outcome;
-    game.message = message;
-
-    trains.forEach(train => {
-        train.moving = false;
-        releaseJunction(train);
-    });
-
-    Object.values(junctions).forEach(junction => {
-        junction.occupiedBy = null;
-        junction.reservedBy = null;
-        junction.pendingRed = false;
-    });
-
-    if (outcome === "victory") {
-        sound("victory");
-        if (game.level === 1) levelOneUnlocked = true;
-    } else {
-        sound("failure");
-    }
-
-    showResult(title, message, outcome);
-    updateHUD();
-}
-
-function showResult(title, message, outcome) {
-    const overlay = el("resultOverlay");
-    const card = overlay.querySelector(".result-card");
-
-    overlay.classList.remove("hidden", "result-victory", "result-failure");
-    overlay.classList.add(outcome === "victory" ? "result-victory" : "result-failure");
-
-    card.classList.toggle("result-failure-card", outcome === "failure");
-    card.classList.toggle("result-victory-card", outcome === "victory");
-
-    setText("resultTitle", title);
-    setText("resultMessage", message);
-    setText("finalOutcome", outcome.toUpperCase());
-    setText("finalRating", performanceRating());
-
-    setText("finalScore", game.score);
-    setText("finalTotalScore", totalScore());
-    setText("finalDeliveryPoints", game.breakdown.delivery);
-    setText("finalOnTimeBonus", game.breakdown.onTime);
-    setText("finalDelayPenalty", game.breakdown.penalty);
-    setText("finalCollisionBonus", game.breakdown.safeBonus);
-    setText("finalDeliveries", game.delivered);
-    setText("finalRequired", currentLevel().target);
-    setText("finalDelayed", game.delayedCount);
-    setText("finalCollisions", game.collisions);
-    setText("finalTime", formatTime(game.countdown));
-    setText("finalElapsed", formatTime(game.elapsed));
-    setText("finalActive", activeTrains().length);
-
-    el("nextLevelButton").classList.toggle(
-        "hidden",
-        !(outcome === "victory" && game.level === 1)
-    );
-    el("nextLevelButton").disabled = !(outcome === "victory" && game.level === 1);
-}
-
-/* =========================================================
-   PARTICLE EFFECTS
-========================================================= */
-
-function addParticle(x, y, color, type = "spark") {
-    if (particles.length >= CONFIG.maxParticles) return;
-
-    const angle = Math.random() * Math.PI * 2;
-    const speed = type === "smoke" ? 12 + Math.random() * 15 : 25 + Math.random() * 90;
-
-    particles.push({
-        x, y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        life: type === "smoke" ? 0.8 : 0.55 + Math.random() * 0.45,
-        maxLife: type === "smoke" ? 0.8 : 1,
-        size: type === "smoke" ? 4 + Math.random() * 5 : 2 + Math.random() * 3,
-        color,
-        type
-    });
-}
-
-function addBurst(x, y, color, count = 18) {
-    for (let i = 0; i < count; i++) addParticle(x, y, color);
-}
-
-function updateParticles(dt) {
-    for (let i = particles.length - 1; i >= 0; i--) {
-        const p = particles[i];
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.vx *= 0.97;
-        p.vy *= 0.97;
-        p.life -= dt;
-
-        if (p.life <= 0) particles.splice(i, 1);
-    }
-}
-
-/* =========================================================
-   CANVAS BACKGROUND AND TERRAIN
-========================================================= */
-
-function drawBackground() {
-    const gradient = ctx.createLinearGradient(0, 0, W, H);
-    gradient.addColorStop(0, "#385e46");
-    gradient.addColorStop(0.5, "#294c3c");
-    gradient.addColorStop(1, "#1d3d36");
-
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, W, H);
-
-    // Subtle terrain grid.
-    ctx.strokeStyle = "rgba(205,230,190,.045)";
-    ctx.lineWidth = 1;
-
-    for (let x = 0; x < W; x += 40) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, H);
-        ctx.stroke();
-    }
-
-    for (let y = 0; y < H; y += 40) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(W, y);
-        ctx.stroke();
-    }
-
-    // Landscape patches.
-    for (let i = 0; i < 45; i++) {
-        const x = (i * 173) % W;
-        const y = (i * 97) % H;
-
-        ctx.fillStyle = i % 2
-            ? "rgba(13,43,35,.11)"
-            : "rgba(180,197,112,.06)";
-
-        ctx.beginPath();
-        ctx.ellipse(x, y, 18 + (i % 4) * 7, 9 + (i % 3) * 5, 0.3, 0, Math.PI * 2);
-        ctx.fill();
-    }
-
-    // Map border.
-    ctx.strokeStyle = "rgba(220,240,230,.22)";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(8, 8, W - 16, H - 16);
-}
-
-/* =========================================================
-   RAILWAY TRACKS
-========================================================= */
-
-function drawTrack(aId, bId) {
-    const a = nodes[aId];
-    const b = nodes[bId];
-
-    if (!a || !b) return;
-
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const length = Math.hypot(dx, dy);
-    const angle = Math.atan2(dy, dx);
-
-    ctx.save();
-    ctx.translate(a.x, a.y);
-    ctx.rotate(angle);
-
-    // Track bed.
-    ctx.strokeStyle = "#263238";
-    ctx.lineWidth = 31;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(length, 0);
-    ctx.stroke();
-
-    // Gravel bed.
-    ctx.strokeStyle = "#58615a";
-    ctx.lineWidth = 23;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(length, 0);
-    ctx.stroke();
-
-    // Sleepers.
-    ctx.strokeStyle = "#403b32";
-    ctx.lineWidth = 3.5;
-
-    for (let x = 5; x < length - 4; x += 15) {
-        ctx.beginPath();
-        ctx.moveTo(x, -13);
-        ctx.lineTo(x, 13);
-        ctx.stroke();
-    }
-
-    // Steel rails.
-    ctx.strokeStyle = "#c2cbd0";
-    ctx.lineWidth = 3.3;
-
-    [-7, 7].forEach(y => {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(length, y);
-        ctx.stroke();
-    });
-
-    // Rail highlights.
-    ctx.strokeStyle = "rgba(255,255,255,.36)";
-    ctx.lineWidth = 1;
-
-    [-8, 6].forEach(y => {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(length, y);
-        ctx.stroke();
-    });
-
-    ctx.restore();
-}
-
-function drawTracks() {
-    edges.forEach(([a, b]) => drawTrack(a, b));
-}
-
-/* =========================================================
-   STATIONS AND JUNCTIONS
-========================================================= */
-
-function drawStation(id, node) {
-    const x = node.x;
-    const y = node.y;
-
-    // Platform shadow.
-    ctx.fillStyle = "rgba(0,0,0,.25)";
-    ctx.fillRect(x - 43, y - 39, 86, 78);
-
-    // Platform.
-    ctx.fillStyle = "#9aa5a4";
-    ctx.fillRect(x - 40, y - 36, 80, 72);
-
-    ctx.fillStyle = "#d7d7c9";
-    ctx.fillRect(x - 37, y - 33, 74, 66);
-
-    // Platform safety line.
-    ctx.strokeStyle = "#e5b94c";
-    ctx.lineWidth = 2;
-    ctx.setLineDash([5, 4]);
-    ctx.strokeRect(x - 31, y - 28, 62, 56);
-    ctx.setLineDash([]);
-
-    // Small station building.
-    ctx.fillStyle = "#344d5c";
-    ctx.fillRect(x - 25, y - 25, 50, 20);
-
-    ctx.fillStyle = "#8ec5d8";
-    ctx.fillRect(x - 20, y - 21, 9, 9);
-    ctx.fillRect(x - 5, y - 21, 9, 9);
-    ctx.fillRect(x + 10, y - 21, 9, 9);
-
-    // Platform lamps.
-    ctx.fillStyle = "#ffe8a4";
-    ctx.beginPath();
-    ctx.arc(x - 32, y + 25, 3, 0, Math.PI * 2);
-    ctx.arc(x + 32, y + 25, 3, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Station label.
-    ctx.fillStyle = "#f4f7ec";
-    ctx.font = "bold 10px Inter, Arial";
-    ctx.textAlign = "center";
-    ctx.fillText(id.replaceAll("_", " "), x, y + 53);
-}
-
-function drawJunction(id, junction) {
-    const node = nodes[id];
-    const color = {
-        RED: "#ff4f60",
-        YELLOW: "#ffc04e",
-        GREEN: "#49dfa0"
-    }[junction.signal];
-
-    ctx.save();
-
-    // Junction plate.
-    ctx.fillStyle = "#17242a";
-    ctx.strokeStyle = "#c5b477";
-    ctx.lineWidth = 3;
-
-    ctx.beginPath();
-    ctx.arc(node.x, node.y, 18, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = "#ffe39a";
-    ctx.font = "bold 10px Inter";
-    ctx.textAlign = "center";
-    ctx.fillText(id, node.x, node.y + 4);
-
-    // Signal mast.
-    ctx.fillStyle = "#18232b";
-    ctx.fillRect(node.x + 24, node.y - 42, 15, 48);
-
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 10 + Math.sin(signalPulse) * 3;
-    ctx.fillStyle = color;
-
-    ctx.beginPath();
-    ctx.arc(node.x + 31.5, node.y - 28, 5, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.shadowBlur = 0;
-
-    ctx.fillStyle = "#e5edf2";
-    ctx.beginPath();
-    ctx.arc(node.x + 31.5, node.y - 9, 4, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (junction.occupiedBy !== null) {
-        ctx.strokeStyle = "#fff0a8";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(node.x, node.y, 25 + Math.sin(signalPulse * 2) * 2, 0, Math.PI * 2);
-        ctx.stroke();
-    }
-
-    ctx.restore();
-}
-
-function drawStationsAndJunctions() {
-    Object.entries(nodes).forEach(([id, node]) => {
-        if (node.station) drawStation(id, node);
-    });
-
-    Object.entries(junctions).forEach(([id, junction]) => {
-        drawJunction(id, junction);
-    });
-
-    ctx.textAlign = "left";
-}
-
-/* =========================================================
-   TRAIN SPRITES
-========================================================= */
-
-function drawTrain(train) {
-    if (train.delivered) return;
-
-    ctx.save();
-    ctx.translate(train.x, train.y);
-    ctx.rotate(train.angle);
-
-    // Train shadow.
-    ctx.fillStyle = "rgba(0,0,0,.35)";
-    ctx.fillRect(-CONFIG.trainLength / 2 + 4, -8, CONFIG.trainLength, 23);
-
-    // Body.
-    const bodyGradient = ctx.createLinearGradient(0, -12, 0, 12);
-    bodyGradient.addColorStop(0, "#f7f8f7");
-    bodyGradient.addColorStop(0.18, train.color);
-    bodyGradient.addColorStop(1, "#252d37");
-
-    ctx.fillStyle = bodyGradient;
-    ctx.beginPath();
-    ctx.roundRect(-CONFIG.trainLength / 2, -11, CONFIG.trainLength, 22, 6);
-    ctx.fill();
-
-    // Front cab.
-    ctx.fillStyle = train.color;
-    ctx.beginPath();
-    ctx.roundRect(CONFIG.trainLength / 2 - 16, -10, 15, 20, 4);
-    ctx.fill();
-
-    // Windows.
-    ctx.fillStyle = "#bce9f3";
-
-    for (let x = -17; x <= 12; x += 13) {
-        ctx.fillRect(x, -7, 9, 7);
-    }
-
-    // Roof detail.
-    ctx.fillStyle = "rgba(255,255,255,.28)";
-    ctx.fillRect(-20, -9, 37, 2);
-
-    // Wheels.
-    ctx.fillStyle = "#161b21";
-
-    [-18, 17].forEach(x => {
-        ctx.beginPath();
-        ctx.arc(x, 12, 4, 0, Math.PI * 2);
-        ctx.fill();
-    });
-
-    // Headlights.
-    ctx.shadowColor = "#fff2b2";
-    ctx.shadowBlur = 12;
-    ctx.fillStyle = "#fff2b2";
-    ctx.fillRect(CONFIG.trainLength / 2 - 3, -6, 4, 4);
-    ctx.fillRect(CONFIG.trainLength / 2 - 3, 2, 4, 4);
-
-    ctx.restore();
-
-    // Train label.
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 10px Inter, Arial";
-    ctx.textAlign = "center";
-    ctx.shadowColor = "#000";
-    ctx.shadowBlur = 4;
-    ctx.fillText(`T${train.id} · ${train.type}`, train.x, train.y - 20);
-    ctx.shadowBlur = 0;
-
-    // Selected train highlight.
-    if (game.selectedTrainId === train.id) {
-        ctx.strokeStyle = "#fff1a6";
-        ctx.lineWidth = 2;
-        ctx.setLineDash([5, 4]);
-        ctx.beginPath();
-        ctx.arc(train.x, train.y, 34, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-    }
-
-    // Delay alert.
-    if (train.delay > 5) {
-        ctx.strokeStyle = `rgba(255,157,82,${0.45 + Math.sin(signalPulse * 2) * 0.2})`;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(train.x, train.y, 29, 0, Math.PI * 2);
-        ctx.stroke();
-    }
-
-    ctx.textAlign = "left";
-}
-
-/* =========================================================
-   SELECTED ROUTE
-========================================================= */
-
-function drawSelectedRoute() {
-    const train = trains.find(item => item.id === game.selectedTrainId);
-    if (!train || !train.path || train.path.length < 2) return;
-
-    ctx.save();
-    ctx.strokeStyle = "#ffe477";
-    ctx.lineWidth = 3;
-    ctx.setLineDash([9, 7]);
-    ctx.beginPath();
-    ctx.moveTo(train.x, train.y);
-
-    for (let i = train.pathIndex + 1; i < train.path.length; i++) {
-        const point = nodes[train.path[i]];
-        if (point) ctx.lineTo(point.x, point.y);
-    }
-
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-}
-
-/* =========================================================
-   PARTICLE RENDERING
-========================================================= */
-
-function drawParticles() {
-    ctx.save();
-
-    particles.forEach(p => {
-        const alpha = Math.max(0, p.life / p.maxLife);
-
-        ctx.globalAlpha = alpha;
-        ctx.fillStyle = p.color;
-
-        if (p.type === "ring") {
-            ctx.strokeStyle = p.color;
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, 9 + (1 - alpha) * 26, 0, Math.PI * 2);
-            ctx.stroke();
-        } else {
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI * 2);
-            ctx.fill();
-        }
-    });
-
-    ctx.restore();
-}
-
-/* =========================================================
-   CANVAS MESSAGE AND DRAW
-========================================================= */
-
-function drawMessage() {
-    ctx.fillStyle = "rgba(5,14,22,.78)";
-    ctx.fillRect(12, H - 36, W - 24, 24);
-
-    ctx.fillStyle = "#eaf3f8";
-    ctx.font = "12px Inter, Arial";
-    ctx.fillText(game.message, 22, H - 19);
-}
-
-function draw() {
-    if (!game) return;
-
-    ctx.clearRect(0, 0, W, H);
-
-    drawBackground();
-    drawTracks();
-    drawStationsAndJunctions();
-    drawSelectedRoute();
-
-    trains.forEach(drawTrain);
-
-    drawParticles();
-    drawMessage();
-}
-
-/* =========================================================
-   HUD
-========================================================= */
-
-function updateTimerWarning() {
-    const warning = el("timerWarning");
-    const card = el("timerCard");
-
-    warning.classList.add("hidden");
-    warning.classList.remove("critical");
-    card.classList.remove("warning", "critical");
-
-    if (game.state !== "playing") return;
-
-    if (game.countdown <= 30) {
-        warning.classList.remove("hidden");
-        warning.classList.add("critical");
-        card.classList.add("critical");
-        setText("timerWarningText", `Critical! ${Math.ceil(game.countdown)} seconds remaining!`);
-    } else if (game.countdown <= 60) {
-        warning.classList.remove("hidden");
-        card.classList.add("warning");
-        setText("timerWarningText", "One minute remaining. Prioritize your deliveries!");
-    } else if (game.countdown <= 120) {
-        warning.classList.remove("hidden");
-        card.classList.add("warning");
-        setText("timerWarningText", "Two minutes remaining. Check waiting trains and routes.");
-    }
-}
-
-function updateHUD() {
-    if (!game) return;
-
-    const settings = currentLevel();
-    const active = activeTrains();
-
-    setText("scoreValue", game.score);
-    setText("scoreScopeValue", `Level ${game.level}: ${game.score} | Total: ${totalScore()}`);
-    setText("timerValue", formatTime(game.countdown));
-    setText("deliveredValue", game.delivered);
-    setText("activeValue", active.length);
-    setText("delayedValue", game.delayedCount);
-    setText("collisionValue", game.collisions);
-
-    setText("progressText", `${game.delivered} / ${settings.target}`);
-    el("progressFill").style.width = `${Math.min(100, game.delivered / settings.target * 100)}%`;
-
-    const selected = trains.find(train => train.id === game.selectedTrainId);
-
-    if (selected) {
-        setText("selectedTrain", `Train ${selected.id} · ${selected.type}`);
-        setText("destinationInfo", `Destination: ${selected.destination ? nodes[selected.destination].name : "Not assigned"}`);
-        setText("scheduleInfo", `Scheduled arrival: ${formatTime(selected.schedule)}`);
-        setText("delayInfo", `Delay: ${Math.floor(selected.delay)} seconds`);
-        el("delayInfo").classList.toggle("delay-alert", selected.delay > 5);
-    } else {
-        setText("selectedTrain", "No train selected");
-        setText("destinationInfo", "Destination: Not assigned");
-        setText("scheduleInfo", "Schedule: --");
-        setText("delayInfo", "Delay: 0 seconds");
-        el("delayInfo").classList.remove("delay-alert");
-    }
-
-    setText("statusValue", game.state === "victory" ? "LEVEL COMPLETE" :
-        game.state === "failure" ? "GAME OVER" :
-        game.paused ? "PAUSED" : "RUNNING");
-
-    const status = el("statusValue");
-    status.className = game.state === "failure" ? "status-danger" :
-        game.state === "victory" ? "status-finished" :
-        game.paused ? "status-paused" : "status-running";
-
-    setText("eventValue", game.message);
-
-    Object.values(junctions).forEach(junction => {
-        const signalButton = document.querySelector(`[data-signal="${junction.id}"]`);
-        const routeButton = document.querySelector(`[data-route="${junction.id}"]`);
-
-        if (signalButton) {
-            signalButton.textContent = junction.signal;
-            signalButton.className = `signal-button signal-${junction.signal.toLowerCase()}`;
-            signalButton.disabled = game.paused || terminal();
-        }
-
-        if (routeButton) {
-            routeButton.textContent = junction.route;
-            routeButton.disabled = game.paused || terminal();
-        }
-    });
-
-    el("pauseButton").disabled = terminal();
-    el("retryButton").disabled = false;
-
-    setText("geometryTimer", game.level === 2
-        ? `Track change: ${Math.ceil(game.geometryTimer)}s`
-        : "Track change: Not active");
-
-    setText("level1State", game.level === 1 ? "IN PROGRESS" : "COMPLETED");
-    setText("level2State", levelOneUnlocked ? "UNLOCKED" : "LOCKED");
-
-    updateTimerWarning();
-}
-
-/* =========================================================
-   CANVAS INPUT
-========================================================= */
-
-function canvasPosition(event) {
-    const rect = canvas.getBoundingClientRect();
-
-    return {
-        x: (event.clientX - rect.left) * W / rect.width,
-        y: (event.clientY - rect.top) * H / rect.height
-    };
-}
-
-function selectTrainAt(point) {
-    return trains.find(train =>
-        !train.delivered &&
-        !train.collision &&
-        Math.hypot(train.x - point.x, train.y - point.y) < 36
+    sel = b;
+});
+
+/* ---------- screens and flow ---------- */
+
+function menu() {
+    st = "menu";
+    build(0);
+
+    ov(
+        "<div class=pn>" +
+        LOGO +
+        "<h1>TRAIN NETWORK</h1>" +
+        "<div class=sub>MASTER THE TRACKS. PREVENT THE CHAOS.</div>" +
+        "<button onclick='go(0)'>Play Game</button>" +
+        "<button onclick='lvls()'>Level Selection</button>" +
+        "<button onclick='how()'>How to Play</button>" +
+        "<button onclick='setg()'>Settings</button>" +
+        "<button onclick='tsnd()'>Sound: " + (snd ? "ON" : "OFF") + "</button>" +
+        "</div>"
     );
 }
 
-function selectStationAt(point) {
-    return Object.entries(nodes).find(([id, node]) =>
-        node.station && Math.hypot(node.x - point.x, node.y - point.y) < 38
+function lvls() {
+    ov(
+        "<div class=pn><h2>SELECT LEVEL</h2>" +
+
+        LV.map((d, i) =>
+            "<button onclick='go(" + i + ")'>Level " +
+            (i + 1) + ": " + d.name +
+            "<br><small>" + (i ? "Very Hard" : "Hard") +
+            " \u2022 " + d.n + " trains \u2022 " +
+            fmt(d.time) + "</small></button>"
+        ).join("") +
+
+        "<button onclick='menu()'>Back</button></div>"
     );
 }
 
-canvas.addEventListener("click", event => {
-    if (game.paused || terminal()) return;
+function how() {
+    ov(
+        "<div class=pn style='text-align:left'>" +
+        "<h2>HOW TO PLAY</h2>" +
 
-    const point = canvasPosition(event);
-    const train = selectTrainAt(point);
+        "<p>\u2022 Click a <b>junction ring</b> to switch its route. Locked while a train is near.<br>" +
+        "\u2022 Click a <b>signal</b> to hold (red) or release trains. Yellow means conflict ahead; trains slow down.<br>" +
+        "\u2022 Train colour = destination: Northgate blue, Central orange, Harbour purple.<br>" +
+        "\u2022 Trains meeting at a merge collide. Sequence them with signals.<br>" +
+        "\u2022 Delivery +100, on time +50, efficient +25, delay \u221220, collision \u2212150.<br>" +
+        "\u2022 Level 2: tracks close after a 5-second amber warning. Re-route in time.<br>" +
+        "\u2022 Keys: Space pause, E emergency stop.</p>" +
 
-    if (train) {
-        game.selectedTrainId = train.id;
-        game.message = `Train ${train.id} selected. Choose a destination station.`;
-        updateHUD();
-        draw();
-        return;
+        "<button onclick='menu()'>Back</button></div>"
+    );
+}
+
+function setg() {
+    ov(
+        "<div class=pn><h2>SETTINGS</h2>" +
+
+        "<p>Volume<br>" +
+        "<input type=range min=0 max=100 value=" + vol * 100 +
+        " oninput='vol=this.value/100' style='width:100%'></p>" +
+
+        "<button onclick='tsnd(1)'>Sound: " + (snd ? "ON" : "OFF") + "</button>" +
+
+        "<button onclick='hints=!hints;setg()'>Tutorial hints: " +
+        (hints ? "ON" : "OFF") + "</button>" +
+
+        "<button onclick='menu()'>Back</button></div>"
+    );
+}
+
+function tsnd(f) {
+    snd = !snd;
+
+    $("bs").textContent = "Sound " + (snd ? "ON" : "OFF");
+
+    if (f) setg();
+    else menu();
+}
+
+function go(l) {
+    build(l);
+    st = "play";
+    hide();
+
+    $("bp").textContent = "Pause";
+    $("bv").textContent = "Speed 1x";
+
+    beep(440, .1);
+}
+
+$("bp").onclick = pz;
+
+function pz() {
+    if (st == "play") {
+        S.paused = !S.paused;
+
+        $("bp").textContent = S.paused ? "Resume" : "Pause";
+    }
+}
+
+$("bs").onclick = () => {
+    snd = !snd;
+    $("bs").textContent = "Sound " + (snd ? "ON" : "OFF");
+};
+
+$("be").onclick = es_;
+
+function es_() {
+    if (st == "play") {
+        S.estop = !S.estop;
+
+        note(
+            S.estop ? "EMERGENCY STOP engaged" : "Trains released",
+            S.estop ? "d" : "ok"
+        );
+
+        SFX.alarm();
+    }
+}
+
+$("bv").onclick = () => {
+    if (st != "play") return;
+
+    S.gs = S.gs == 1 ? 1.5 : S.gs == 1.5 ? 2 : S.gs == 2 ? .5 : 1;
+
+    $("bv").textContent = "Speed " + S.gs + "x";
+};
+
+$("br").onclick = () => {
+    if (st == "play" || st == "end") go(S.l);
+};
+
+$("bm").onclick = menu;
+
+addEventListener("keydown", e => {
+    if (e.code == "Space") {
+        e.preventDefault();
+        pz();
     }
 
-    const station = selectStationAt(point);
+    if (e.key == "e" || e.key == "E") es_();
+});
 
-    if (station) {
-        const selected = trains.find(item => item.id === game.selectedTrainId);
+let last = 0;
 
-        if (!selected) {
-            game.message = "Select a train before choosing a destination.";
-        } else {
-            assignDestination(selected, station[0]);
+function loop(ts) {
+    requestAnimationFrame(loop);
+
+    const dt = Math.min(.05, (ts - last) / 1000 || 0);
+
+    last = ts;
+
+    if (st == "play" && !S.paused && !S.over) {
+        const d = dt * S.gs,
+            n = Math.ceil(d / .02);
+
+        for (let i = 0; i < n && !S.over; i++) {
+            upd(d / n);
         }
-
-        updateHUD();
-        draw();
     }
-});
 
-/* =========================================================
-   BUTTON EVENTS
-========================================================= */
-
-document.querySelectorAll("[data-signal]").forEach(button => {
-    button.addEventListener("click", () => cycleSignal(button.dataset.signal));
-});
-
-document.querySelectorAll("[data-route]").forEach(button => {
-    button.addEventListener("click", () => changeRoute(button.dataset.route));
-});
-
-function togglePause() {
-    if (terminal()) return;
-
-    game.paused = !game.paused;
-    document.body.classList.toggle("game-paused", game.paused);
-
-    setText("pauseButton", game.paused ? "▶ Resume" : "Ⅱ Pause");
-    game.message = game.paused
-        ? "Simulation paused. Trains and timers are frozen."
-        : "Simulation resumed. Continue managing the railway.";
-
-    lastFrameTime = 0;
-    updateHUD();
-    draw();
-}
-
-function restartLevel() {
-    startLevel(game.level);
-}
-
-el("pauseButton").addEventListener("click", togglePause);
-el("retryButton").addEventListener("click", restartLevel);
-el("retryResultButton").addEventListener("click", restartLevel);
-
-el("nextLevelButton").addEventListener("click", () => {
-    if (game.level === 1 && game.state === "victory" && levelOneUnlocked) {
-        startLevel(2);
-    }
-});
-
-el("muteButton").addEventListener("click", () => {
-    initAudio();
-    audioMuted = !audioMuted;
-    updateAudioUI();
-});
-
-el("volumeControl").addEventListener("input", event => {
-    audioVolume = Number(event.target.value) / 100;
-    setText("volumeValue", `${event.target.value}%`);
-    initAudio();
-    updateAudioUI();
-});
-
-document.addEventListener("pointerdown", () => {
-    if (!audioContext) initAudio();
-}, { once: true });
-
-document.addEventListener("keydown", event => {
-    const target = event.target;
-
-    if (target && (
-        target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.isContentEditable
-    )) return;
-
-    if (event.repeat || !game) return;
-
-    const key = event.key.toLowerCase();
-
-    if (key === "p" || key === " ") {
-        event.preventDefault();
-        togglePause();
-    } else if (key === "r") {
-        event.preventDefault();
-        restartLevel();
-    }
-});
-
-/* =========================================================
-   SINGLE ANIMATION LOOP
-========================================================= */
-
-function gameLoop(timestamp) {
-    animationId = null;
-
-    if (!lastFrameTime) lastFrameTime = timestamp;
-
-    const dt = Math.min((timestamp - lastFrameTime) / 1000, 0.05);
-    lastFrameTime = timestamp;
-
-    update(dt);
     draw();
 
-    if (loopStarted && animationId === null) {
-        animationId = requestAnimationFrame(gameLoop);
+    if (st == "menu") {
+        menuT += dt;
+
+        const x = (menuT * 110) % 1300 - 200;
+
+        mt(x, 110, "#4aa3ff", 3, "X");
+        mt((menuT * 80 + 500) % 1300 - 200, 450, "#b07cff", 2, "L");
+        mt((menuT * 60 + 200) % 1300 - 200, 280, "#ffb020", 3, "F");
+    }
+
+    if ((hudT -= dt) < 0) {
+        hudT = .15;
+        hud();
     }
 }
 
-function startLoop() {
-    if (loopStarted) return;
+cv.addEventListener("pointermove", ev => {
+    if (st != "play") return;
 
-    loopStarted = true;
-    lastFrameTime = 0;
-    animationId = requestAnimationFrame(gameLoop);
-}
+    const r = cv.getBoundingClientRect(),
+        x = (ev.clientX - r.left) * W / r.width,
+        y = (ev.clientY - r.top) * H / r.height;
 
-function stopLoop() {
-    loopStarted = false;
+    cv.style.cursor =
+        Object.values(N).some(n =>
+            n.t == "j" && Math.hypot(n.x - x, n.y - y) < 24
+        ) ||
 
-    if (animationId !== null) {
-        cancelAnimationFrame(animationId);
-        animationId = null;
-    }
-}
+        Object.values(E).some(e =>
+            e.sig && Math.hypot(sp(e)[0] - x, sp(e)[1] - y) < 18
+        ) ||
 
-/* =========================================================
-   INITIALIZATION
-========================================================= */
+        T.some(t => {
+            const p = pos(t);
+            return Math.hypot(p[0] - x, p[1] - y) < 26;
+        })
+            ? "pointer"
+            : "default";
+});
 
-function initializeGame() {
-    game = newGameState(1);
-    game.scores = { level1: 0, level2: 0 };
+$("lg").innerHTML = LOGO;
 
-    setText("volumeValue", "35%");
-    updateAudioUI();
+rs();
+menu();
 
-    startLevel(1);
-}
+$("bv").textContent = "Speed 1x";
 
-initializeGame();
+requestAnimationFrame(loop);
