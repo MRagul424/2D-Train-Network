@@ -156,7 +156,7 @@ const LV = [
         ]
     }
 ];
-
+unlockedLevel = Math.min(unlockedLevel, LV.length - 1);
 const LOGOSRC = "logo.png";
 const LOGO = '<img class="mk" alt="Train Network" src="' + LOGOSRC + '">';
 
