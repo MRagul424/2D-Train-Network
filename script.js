@@ -28,9 +28,11 @@ let hudT = 0;
 let rumT = 0;
 let alT = 0;
 let visualTime = 0;
+let unlockedLevel = 0;
 
 try {
     best = +localStorage.getItem("tn_best") || 0;
+    unlockedLevel = Math.max(0, +localStorage.getItem("tn_unlocked") || 0);
 } catch (e) { }
 
 const ND = [
@@ -61,6 +63,7 @@ const ED = [
 const LV = [
     {
         name: "Railway Operations",
+        difficulty: "BEGINNER",
         time: 150,
         n: 8,
         gap: 13,
@@ -79,6 +82,7 @@ const LV = [
     },
     {
         name: "Network Under Pressure",
+        difficulty: "EASY - MEDIUM",
         time: 185,
         n: 13,
         gap: 9,
@@ -92,6 +96,63 @@ const LV = [
             [0, "Three entries now feed one merge at M. Sequence them with signals."],
             [10, "Amber dashes warn a track will close. Re-route before it shuts."],
             [30, "Closed tracks hold trains at the junction: switch to an open route."]
+        ]
+    },
+    {
+        name: "Junction Chaos",
+        difficulty: "MEDIUM",
+        time: 200,
+        n: 16,
+        gap: 8,
+        req: 14,
+        maxC: 3,
+        ents: ["E1", "E2", "E3"],
+        extra: ["E3>M"],
+        shift: 1,
+        dl: 20,
+        hn: [
+            [0, "Heavy traffic is approaching. Watch all three entry points."],
+            [15, "Plan your junction switches before trains reach the merge."],
+            [35, "Use signals to prevent trains from entering occupied routes."],
+            [60, "Keep deliveries moving. You need at least 14 successful deliveries."]
+        ]
+    },
+    {
+        name: "Express Rush",
+        difficulty: "HARD",
+        time: 220,
+        n: 20,
+        gap: 7,
+        req: 17,
+        maxC: 3,
+        ents: ["E1", "E2", "E3"],
+        extra: ["E3>M"],
+        shift: 1,
+        dl: 18,
+        hn: [
+            [0, "Express, local and freight trains are entering the network."],
+            [12, "Express trains move faster. Check their routes early."],
+            [30, "Track closures and busy junctions require careful signal control."],
+            [55, "Avoid delays and wrong destinations to protect your score."]
+        ]
+    },
+    {
+        name: "Ultimate Rail Controller",
+        difficulty: "EXPERT",
+        time: 250,
+        n: 25,
+        gap: 6,
+        req: 21,
+        maxC: 2,
+        ents: ["E1", "E2", "E3"],
+        extra: ["E3>M"],
+        shift: 1,
+        dl: 16,
+        hn: [
+            [0, "Final mission: the entire network is under heavy pressure."],
+            [12, "All three entry points are active. Watch for approaching trains."],
+            [28, "Closures, fast trains and junction conflicts demand careful timing."],
+            [50, "You need 21 successful deliveries and fewer than 2 collisions."]
         ]
     }
 ];
@@ -445,7 +506,6 @@ function upd(dt) {
             t.st = "Emergency stop";
         }
 
-        // Smooth acceleration and braking.
         const acceleration = tg < t.v ? 190 : 65;
 
         t.v += Math.max(
@@ -460,7 +520,6 @@ function upd(dt) {
 
         const ps = pos(t);
 
-        // Soft exhaust particles.
         if (t.v > 8 && Math.random() < dt * 7) {
             P.push({
                 x: ps[0] - 8 * Math.cos(ps[2]),
@@ -472,7 +531,6 @@ function upd(dt) {
             });
         }
 
-        // Small braking sparks.
         if (t.v > 10 && t.st == "Braking" && Math.random() < dt * 18) {
             P.push({
                 x: ps[0] - 12 * Math.cos(ps[2]),
@@ -511,7 +569,6 @@ function upd(dt) {
         }
     }
 
-    // Collision and near-miss detection.
     s.danger = 0;
 
     for (let i = 0; i < T.length; i++) {
@@ -648,7 +705,17 @@ function end(win, why) {
     s.over = 1;
     st = "end";
 
-    if (win) s.score += Math.floor(s.time);
+    if (win) {
+        s.score += Math.floor(s.time);
+
+        if (s.l < LV.length - 1) {
+            unlockedLevel = Math.max(unlockedLevel, s.l + 1);
+
+            try {
+                localStorage.setItem("tn_unlocked", unlockedLevel);
+            } catch (e) { }
+        }
+    }
 
     const mx = d.req * 175;
     const r = s.score / mx;
@@ -681,6 +748,8 @@ function end(win, why) {
         C: "Keep practising and improve your network"
     };
 
+    const finalLevel = s.l === LV.length - 1;
+
     ov(
         '<div class="mission-screen ' + (win ? "mission-win" : "mission-fail") + '">' +
 
@@ -699,11 +768,15 @@ function end(win, why) {
             '</div>' +
 
             '<h2>' +
-                (win ? 'MISSION ACCOMPLISHED' : 'MISSION FAILED') +
+                (win
+                    ? (finalLevel ? 'CAMPAIGN COMPLETED' : 'MISSION ACCOMPLISHED')
+                    : 'MISSION FAILED') +
             '</h2>' +
 
             '<p class="mission-description">' +
-                (win ? rankText[rk] : why) +
+                (win
+                    ? (finalLevel ? 'You have completed all five railway missions!' : rankText[rk])
+                    : why) +
             '</p>' +
 
             (win
@@ -773,7 +846,6 @@ bg.height = H;
         return (seed - 1) / 2147483646;
     };
 
-    // Distant buildings and industrial structures.
     for (let i = 0; i < 28; i++) {
         const x = rn() * W;
         const y = rn() * H;
@@ -792,13 +864,11 @@ bg.height = H;
         }
     }
 
-    // Small terrain texture.
     for (let i = 0; i < 1800; i++) {
         g.fillStyle = "rgba(160,180,205," + (rn() * .055) + ")";
         g.fillRect(rn() * W, rn() * H, 1.5, 1.5);
     }
 
-    // Decorative vegetation away from main tracks.
     const segments = ED.concat("E3>M").map(k => {
         const [a, b] = k.split(">");
         const p = ND.find(n => n[0] == a);
@@ -886,7 +956,6 @@ function drawTrack(e) {
     const nx = -dy / len;
     const ny = dx / len;
 
-    // Gravel and track foundation.
     path(e);
     cx.strokeStyle = "#080e18";
     cx.lineWidth = 27;
@@ -903,7 +972,6 @@ function drawTrack(e) {
     cx.lineWidth = 16;
     cx.stroke();
 
-    // Ballast stones.
     for (let d = 9; d < len - 5; d += 13) {
         const x = e.x1 + e.ux * d;
         const y = e.y1 + e.uy * d;
@@ -917,7 +985,6 @@ function drawTrack(e) {
         }
     }
 
-    // Wooden sleepers with metal fasteners.
     for (let d = 5; d < len - 3; d += 12) {
         const x = e.x1 + e.ux * d;
         const y = e.y1 + e.uy * d;
@@ -942,7 +1009,6 @@ function drawTrack(e) {
         cx.restore();
     }
 
-    // Rail shadows.
     [-3.7, 3.7].forEach(o => {
         line(
             e.x1 + nx * o,
@@ -954,7 +1020,6 @@ function drawTrack(e) {
         );
     });
 
-    // Steel rails.
     [-3.7, 3.7].forEach(o => {
         line(
             e.x1 + nx * o,
@@ -1007,12 +1072,10 @@ function car(x, y, a, col, loco, ty, i, last, wheelPhase) {
     const freight = ty == "F";
     const width = loco ? 34 : 29;
 
-    // Ground shadow.
     cx.fillStyle = "rgba(0,0,0,.48)";
     rr(-16, -5, width + 4, 14, 4);
     cx.fill();
 
-    // Bogies and wheels.
     const wheels = [-9, 9];
 
     wheels.forEach(wx => {
@@ -1031,7 +1094,6 @@ function car(x, y, a, col, loco, ty, i, last, wheelPhase) {
         });
     });
 
-    // Main carriage body.
     if (loco) {
         const body = cx.createLinearGradient(0, -9, 0, 9);
         body.addColorStop(0, "#f4f7fb");
@@ -1053,7 +1115,6 @@ function car(x, y, a, col, loco, ty, i, last, wheelPhase) {
         cx.lineWidth = .8;
         cx.stroke();
 
-        // Front windshield.
         cx.fillStyle = "#10253c";
         cx.beginPath();
         cx.moveTo(9, -5);
@@ -1066,11 +1127,9 @@ function car(x, y, a, col, loco, ty, i, last, wheelPhase) {
         cx.fillStyle = "#8dbbe5";
         cx.fillRect(10, -3.5, 4, 1.3);
 
-        // Front bumper.
         cx.fillStyle = "#d7e0e9";
         cx.fillRect(17, -3, 2, 6);
 
-        // Headlights.
         cx.shadowColor = "#fff0ad";
         cx.shadowBlur = 10;
         cx.fillStyle = "#fff8d8";
@@ -1083,14 +1142,12 @@ function car(x, y, a, col, loco, ty, i, last, wheelPhase) {
 
         cx.shadowBlur = 0;
 
-        // Side windows.
         cx.fillStyle = "#132d49";
 
         for (let k = 0; k < 3; k++) {
             cx.fillRect(-9 + k * 5.5, -5, 3.5, 3);
         }
 
-        // Livery stripe.
         cx.fillStyle = "#f5f7fb";
         cx.fillRect(-12, 3.3, 25, 1.5);
 
@@ -1116,7 +1173,6 @@ function car(x, y, a, col, loco, ty, i, last, wheelPhase) {
         cx.stroke();
 
         if (freight) {
-            // Freight container ribs.
             cx.strokeStyle = "rgba(12,20,32,.6)";
             cx.lineWidth = 1;
 
@@ -1128,7 +1184,6 @@ function car(x, y, a, col, loco, ty, i, last, wheelPhase) {
             cx.fillRect(-11, -4.8, 20, 1.1);
 
         } else {
-            // Passenger windows.
             for (let k = 0; k < 5; k++) {
                 cx.fillStyle = "#122a43";
                 rr(-11 + k * 4.5, -4.6, 3.2, 3.4, .7);
@@ -1143,18 +1198,15 @@ function car(x, y, a, col, loco, ty, i, last, wheelPhase) {
         }
     }
 
-    // Roof highlight and panel details.
     cx.fillStyle = "rgba(255,255,255,.2)";
     cx.fillRect(-13, -6.3, 24, 1);
 
     cx.fillStyle = "#202a38";
     cx.fillRect(-3, -8, 7, 1.5);
 
-    // Coupling.
     cx.fillStyle = "#687482";
     cx.fillRect(-17, -1, 3, 2);
 
-    // Rear marker lights.
     if (last) {
         cx.shadowColor = "#ff3838";
         cx.shadowBlur = 7;
@@ -1162,11 +1214,6 @@ function car(x, y, a, col, loco, ty, i, last, wheelPhase) {
         cx.fillRect(-15, -4, 2, 2.5);
         cx.fillRect(-15, 2, 2, 2.5);
         cx.shadowBlur = 0;
-    }
-
-    // Brake glow.
-    if (S && S.over === 0 && S.time > 0 && ty && loco) {
-        // Small red rear marker remains visible during braking.
     }
 
     cx.restore();
@@ -1178,7 +1225,6 @@ function trainT(t, col, n) {
     const r = at(t, 25);
     const a = Math.atan2(f[1] - r[1], f[0] - r[0]);
 
-    // Animated headlight beam.
     cx.save();
     cx.translate(h[0], h[1]);
     cx.rotate(a);
@@ -1200,7 +1246,6 @@ function trainT(t, col, n) {
 
     cx.restore();
 
-    // Carriages follow the actual track path.
     for (let i = n; i >= 0; i--) {
         const p = at(t, 30 * i + 5);
         const q = at(t, 30 * i + 25);
@@ -1230,7 +1275,6 @@ function station(n) {
     const y = n.y;
     const t = visualTime;
 
-    // Station area glow.
     const gl = cx.createRadialGradient(x - 35, y - 20, 8, x - 35, y - 20, 120);
     gl.addColorStop(0, c + "35");
     gl.addColorStop(1, c + "00");
@@ -1238,12 +1282,10 @@ function station(n) {
     cx.fillStyle = gl;
     cx.fillRect(x - 155, y - 110, 235, 170);
 
-    // Platform shadow.
     cx.fillStyle = "rgba(0,0,0,.35)";
     rr(x - 111, y - 32, 154, 27, 4);
     cx.fill();
 
-    // Platform base.
     const platform = cx.createLinearGradient(0, y - 31, 0, y - 7);
     platform.addColorStop(0, "#aeb9c8");
     platform.addColorStop(.45, "#768397");
@@ -1253,7 +1295,6 @@ function station(n) {
     rr(x - 108, y - 34, 150, 23, 3);
     cx.fill();
 
-    // Platform tile divisions.
     cx.strokeStyle = "rgba(18,30,46,.35)";
     cx.lineWidth = 1;
 
@@ -1261,17 +1302,14 @@ function station(n) {
         line(x - 105 + k * 12, y - 33, x - 105 + k * 12, y - 12, "rgba(18,30,46,.35)", 1);
     }
 
-    // Yellow safety line.
     cx.fillStyle = "#ffd34f";
     cx.fillRect(x - 107, y - 14, 148, 2);
 
-    // Platform edge warning marks.
     for (let k = 0; k < 15; k++) {
         cx.fillStyle = k % 2 ? "#f3f5f7" : "#f5bd36";
         cx.fillRect(x - 105 + k * 10, y - 10, 5, 2);
     }
 
-    // Station building.
     cx.fillStyle = "rgba(0,0,0,.4)";
     rr(x - 103, y - 81, 138, 36, 4);
     cx.fill();
@@ -1288,7 +1326,6 @@ function station(n) {
     cx.lineWidth = 1;
     cx.stroke();
 
-    // Station roof.
     cx.fillStyle = "#243750";
     cx.beginPath();
     cx.moveTo(x - 112, y - 82);
@@ -1301,10 +1338,8 @@ function station(n) {
     cx.strokeStyle = "#6d829d";
     cx.stroke();
 
-    // Roof highlight.
     line(x - 91, y - 94, x + 26, y - 94, "#9fb4ce", 1);
 
-    // Illuminated station windows.
     for (let k = 0; k < 5; k++) {
         const wx = x - 95 + k * 25;
 
@@ -1320,7 +1355,6 @@ function station(n) {
         cx.fillRect(wx + 3, y - 70, 2, 11);
     }
 
-    // Station name sign.
     cx.shadowColor = c;
     cx.shadowBlur = 10;
     cx.fillStyle = c;
@@ -1334,7 +1368,6 @@ function station(n) {
     cx.fillText(DN[n.d].toUpperCase(), x - 28, y - 96);
     cx.textAlign = "left";
 
-    // Platform number sign.
     cx.fillStyle = "#10243b";
     rr(x + 15, y - 48, 26, 14, 3);
     cx.fill();
@@ -1345,7 +1378,6 @@ function station(n) {
     cx.fillText("P" + (n.d + 1), x + 28, y - 38);
     cx.textAlign = "left";
 
-    // Lamp posts and animated light glow.
     for (let k = 0; k < 2; k++) {
         const lx = x - 77 + k * 90;
 
@@ -1368,7 +1400,6 @@ function station(n) {
         cx.shadowBlur = 0;
     }
 
-    // Waiting passengers.
     const people = ["#e8b4a0", "#9fc3e8", "#f2d36b", "#c9a3e8"];
 
     for (let k = 0; k < 7; k++) {
@@ -1384,7 +1415,6 @@ function station(n) {
         cx.fillRect(px - 1.3, py + 2, 2.6, 5);
     }
 
-    // Station signal indicator.
     cx.fillStyle = "#aeb9c8";
     cx.fillRect(x + 7, y - 8, 2, 18);
 
@@ -1407,7 +1437,6 @@ function junction(n) {
     const pulse = .5 + .5 * Math.sin(visualTime * 3);
     const e = nextE(n);
 
-    // Switch base.
     cx.fillStyle = "#080f1b";
     cx.beginPath();
     cx.arc(n.x, n.y, 18, 0, Math.PI * 2);
@@ -1417,7 +1446,6 @@ function junction(n) {
     cx.lineWidth = 2;
     cx.stroke();
 
-    // Route glow.
     if (e) {
         cx.shadowColor = "#4aa3ff";
         cx.shadowBlur = 8 + pulse * 6;
@@ -1434,7 +1462,6 @@ function junction(n) {
         cx.shadowBlur = 0;
     }
 
-    // Animated switch blade.
     n.sa += (n.sw - n.sa) * Math.min(1, .16);
 
     const i = Math.floor(n.sa);
@@ -1470,7 +1497,6 @@ function drawSignal(e) {
     const pulse = .5 + .5 * Math.sin(visualTime * 5);
     const blink = Math.sin(visualTime * 9) > 0;
 
-    // Signal pole.
     line(
         e.x2 - e.ux * 40,
         e.y2 - e.uy * 40,
@@ -1480,12 +1506,10 @@ function drawSignal(e) {
         2.5
     );
 
-    // Base.
     cx.fillStyle = "#182638";
     rr(p[0] - 7, p[1] + 10, 14, 4, 2);
     cx.fill();
 
-    // Signal casing.
     cx.fillStyle = "#080d16";
     rr(p[0] - 8, p[1] - 17, 16, 34, 5);
     cx.fill();
@@ -1532,14 +1556,12 @@ function drawSignal(e) {
         }
     });
 
-    // Signal label.
     cx.fillStyle = state == "R" ? "#ff8585" : state == "Y" ? "#ffd16a" : "#83f2a8";
     cx.font = "bold 8px Rajdhani, sans-serif";
     cx.textAlign = "center";
     cx.fillText(state == "R" ? "STOP" : state == "Y" ? "CAUTION" : "GO", p[0], p[1] + 27);
     cx.textAlign = "left";
 
-    // Hold indicator.
     if (e.hold) {
         cx.fillStyle = "#ff4545";
         cx.font = "bold 9px sans-serif";
@@ -1575,10 +1597,8 @@ function draw() {
     const es = Object.values(E);
     const now = visualTime;
 
-    // Track system.
     es.forEach(drawTrack);
 
-    // Nodes and stations.
     Object.values(N).forEach(n => {
         if (n.t == "j") {
             junction(n);
@@ -1602,7 +1622,6 @@ function draw() {
         }
     });
 
-    // Track closures, warnings and signals.
     es.forEach(e => {
         const mx = (e.x1 + e.x2) / 2;
         const my = (e.y1 + e.y2) / 2;
@@ -1634,7 +1653,6 @@ function draw() {
         if (e.sig) drawSignal(e);
     });
 
-    // Trains.
     T.forEach(t => {
         const p = pos(t);
         const type = TY[t.ty];
@@ -1642,7 +1660,6 @@ function draw() {
 
         trainT(t, c, type.c);
 
-        // Train ID label.
         cx.font = "bold 9px Rajdhani, sans-serif";
         cx.textAlign = "center";
         cx.fillStyle = "#ffffff";
@@ -1652,7 +1669,6 @@ function draw() {
         cx.shadowBlur = 0;
         cx.textAlign = "left";
 
-        // Selection indicator.
         if (t == sel) {
             const pulse = .5 + .5 * Math.sin(now * 5);
 
@@ -1670,13 +1686,11 @@ function draw() {
         }
     });
 
-    // Collision warning overlay.
     if (S.danger) {
         cx.fillStyle = "rgba(255,50,50," + (.035 + .045 * Math.sin(now * 10)) + ")";
         cx.fillRect(0, 0, W, H);
     }
 
-    // Moving ambient light reflections.
     for (let i = 0; i < 3; i++) {
         const x = ((now * 27 + i * 420) % 1400) - 200;
 
@@ -1688,7 +1702,6 @@ function draw() {
         cx.fillRect(x - 150, 70 + i * 170, 300, 100);
     }
 
-    // Particles and delivery score text.
     P.forEach(p => {
         if (p.tx) {
             cx.globalAlpha = Math.min(1, p.l);
@@ -1714,7 +1727,6 @@ function draw() {
 
     cx.globalAlpha = 1;
 
-    // Pause overlay.
     if (S.paused) {
         cx.fillStyle = "rgba(0,5,14,.72)";
         cx.fillRect(0, 0, W, H);
@@ -1971,13 +1983,24 @@ function lvls() {
     ov(
         '<div class="pn"><h2>SELECT LEVEL</h2>' +
 
-        LV.map((d, i) =>
-            '<button onclick="go(' + i + ')">Level ' +
-            (i + 1) + ': ' + d.name +
-            '<br><small>' + (i ? "Very Hard" : "Hard") +
-            ' • ' + d.n + ' trains • ' +
-            fmt(d.time) + '</small></button>'
-        ).join("") +
+        '<p>Unlocked: ' + (unlockedLevel + 1) + ' / ' + LV.length + '</p>' +
+
+        LV.map((d, i) => {
+            const locked = i > unlockedLevel;
+
+            return '<button ' +
+                (locked
+                    ? 'disabled style="opacity:.45;cursor:not-allowed"'
+                    : 'onclick="go(' + i + ')"') +
+                '>' +
+                (locked ? '🔒 ' : '🚆 ') +
+                'Level ' + (i + 1) + ': ' + d.name +
+                '<br><small>' +
+                (locked
+                    ? 'Complete the previous level to unlock'
+                    : d.difficulty + ' • ' + d.n + ' trains • ' + fmt(d.time)) +
+                '</small></button>';
+        }).join("") +
 
         '<button onclick="menu()">Back</button></div>'
     );
@@ -1993,7 +2016,7 @@ function how() {
         '• Train colour = destination: Northgate blue, Central orange, Harbour purple.<br>' +
         '• Trains meeting at a merge collide. Sequence them with signals.<br>' +
         '• Delivery +100, on time +50, efficient +25, delay −20, collision −150.<br>' +
-        '• Level 2: tracks close after a 5-second amber warning. Re-route in time.<br>' +
+        '• Levels 2–5: tracks close after a 5-second amber warning. Re-route in time.<br>' +
         '• Keys: Space pause, E emergency stop.</p>' +
 
         '<button onclick="menu()">Back</button></div>'
@@ -2029,6 +2052,10 @@ function tsnd(fromSettings) {
 /* ---------------- GAME FLOW ---------------- */
 
 function go(l) {
+    if (!Number.isInteger(l) || l < 0 || l >= LV.length || l > unlockedLevel) {
+        return;
+    }
+
     build(l);
     st = "play";
     hide();
