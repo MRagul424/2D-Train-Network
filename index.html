@@ -1,0 +1,126 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ALIEN MAZE</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="container">
+
+    <h1>👽 ALIEN MAZE</h1>
+
+    <section id="welcome-screen" class="screen">
+        <div class="welcome-icon">👾</div>
+        <h2>Welcome to Alien Maze</h2>
+        <p>Navigate through the maze and escape!</p>
+        <button onclick="showLevelSelect()">START GAME</button>
+    </section>
+
+    <section id="level-screen" class="screen hidden">
+        <h2>Select Your Level</h2>
+        <p>Choose your challenge</p>
+
+        <div class="level-options">
+            <div class="level-card">
+                <h3>🌌 LEVEL 1</h3>
+                <p>Beginner Maze</p>
+                <p>Learn to navigate and escape.</p>
+                <button onclick="startGame(1)">PLAY LEVEL 1</button>
+            </div>
+
+            <div class="level-card">
+                <h3>👽 LEVEL 2</h3>
+                <p>Alien Challenge</p>
+                <p>Escape before the countdown ends.</p>
+                <button onclick="startGame(2)">PLAY LEVEL 2</button>
+            </div>
+        </div>
+
+        <button class="secondary-btn" onclick="goHome()">BACK</button>
+    </section>
+
+    <section id="game-screen" class="screen hidden">
+
+        <div class="hud">
+            <div class="hud-card">
+                <span>🌌</span>
+                <small>LEVEL</small>
+                <strong id="level-display">LEVEL 1</strong>
+            </div>
+
+            <div class="hud-card">
+                <span>⭐</span>
+                <small>SCORE</small>
+                <strong id="score">0</strong>
+            </div>
+
+            <div class="hud-card">
+                <span>⏱️</span>
+                <small>TIME</small>
+                <strong id="timer">00:00</strong>
+            </div>
+        </div>
+
+        <div id="signal-message"></div>
+        <div id="shift-message"></div>
+
+        <canvas id="gameCanvas" width="600" height="400"></canvas>
+
+        <p class="controls">🎮 Move: Arrow Keys / WASD / Touch Buttons</p>
+
+        <!-- TOUCH CONTROLS -->
+        <div class="touch-controls">
+            <button class="move-btn up" onclick="movePlayer(0,-1)">▲</button>
+
+            <div class="middle-controls">
+                <button class="move-btn" onclick="movePlayer(-1,0)">◀</button>
+                <button class="move-btn" onclick="movePlayer(0,1)">▼</button>
+                <button class="move-btn" onclick="movePlayer(1,0)">▶</button>
+            </div>
+        </div>
+
+        <div class="game-buttons">
+            <button onclick="restartGame()">RESTART</button>
+            <button onclick="goHome()">MAIN MENU</button>
+        </div>
+
+    </section>
+
+    <section id="result-screen" class="screen hidden">
+
+        <div class="result-icon" id="result-icon">🏆</div>
+        <h2 id="result-title">YOU WIN!</h2>
+        <p id="result-message">Congratulations!</p>
+
+        <div class="result-stats">
+            <div>
+                <span>FINAL SCORE</span>
+                <strong id="final-score">0</strong>
+            </div>
+
+            <div>
+                <span>LEVEL</span>
+                <strong id="final-level">1</strong>
+            </div>
+
+            <div>
+                <span>TIME</span>
+                <strong id="final-time">00:00</strong>
+            </div>
+        </div>
+
+        <button id="result-action">PLAY AGAIN</button>
+        <button onclick="goHome()">MAIN MENU</button>
+
+    </section>
+
+</div>
+
+<script src="game.js"></script>
+
+</body>
+</html>
