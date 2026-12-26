@@ -272,6 +272,13 @@ function build(l) {
         p.outs.push(k);
     });
 
+    Object.values(N).forEach(n => {
+        if (n.outs.length) {
+            const e = E[n.outs[0]];
+            n.sa = Math.atan2(e.uy, e.ux);
+        }
+    });
+
     const sp = [];
 
     for (let i = 0; i < d.n; i++) {
@@ -682,15 +689,23 @@ function flip(n) {
         return SFX.no();
     }
 
+    let next = -1;
+
     for (let k = 1; k <= n.outs.length; k++) {
         const i = (n.sw + k) % n.outs.length;
 
         if (!E[n.outs[i]].closed) {
-            n.sw = i;
+            next = i;
             break;
         }
     }
 
+    if (next < 0 || next == n.sw) {
+        note("No alternate open track at " + n.id, "w");
+        return SFX.no();
+    }
+
+    n.sw = next;
     SFX.sw();
 }
 
@@ -1462,18 +1477,26 @@ function junction(n) {
         cx.shadowBlur = 0;
     }
 
-    n.sa += (n.sw - n.sa) * Math.min(1, .16);
+    const active = E[n.outs[n.sw]];
 
-    const i = Math.floor(n.sa);
-    const f = n.sa - i;
-    const a = E[n.outs[Math.min(i, n.outs.length - 1)]];
-    const b = E[n.outs[Math.min(i + 1, n.outs.length - 1)]];
+    if (active) {
+        const target = Math.atan2(active.uy, active.ux);
+        let delta = target - n.sa;
 
-    if (a && b) {
-        const ux = a.ux + (b.ux - a.ux) * f;
-        const uy = a.uy + (b.uy - a.uy) * f;
+        while (delta > Math.PI) delta -= Math.PI * 2;
+        while (delta < -Math.PI) delta += Math.PI * 2;
 
-        line(n.x, n.y, n.x + ux * 22, n.y + uy * 22, "#f5f8ff", 3);
+        n.sa += delta * Math.min(1, .16);
+        if (Math.abs(delta) < .005) n.sa = target;
+
+        line(
+            n.x,
+            n.y,
+            n.x + Math.cos(n.sa) * 22,
+            n.y + Math.sin(n.sa) * 22,
+            "#f5f8ff",
+            3
+        );
     }
 
     cx.beginPath();
